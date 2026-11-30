@@ -94,6 +94,9 @@ class PrimerConfig(models.Model):
     Methods
     -------
     """
+    def __hash__(self):
+        return hash(self.pk)
+
     def __eq__(self, other):
         """
         Method to compare two PrimerConfig objects
