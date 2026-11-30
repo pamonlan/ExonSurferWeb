@@ -101,11 +101,14 @@
         <div class="form-check" style="margin-bottom: 0.5rem;">
           <input class="form-check-input" type="checkbox" id="hkOnlyToggle">
           <label class="form-check-label" for="hkOnlyToggle">
-            Show recommended housekeeping genes (Top 50)
+            Show recommended housekeeping genes (Top 50 &mdash; <span class="badge badge-warning">Beta</span>)
           </label>
         </div>
 
-        <div id="hkInfoBox" class="alert alert-info py-2 px-3 small" style="display: none; margin-bottom: 0.75rem;">
+        <div id="hkInfoBox" class="alert alert-warning py-2 px-3 small" style="display: none; margin-bottom: 0.75rem;">
+          <div style="margin-bottom: 4px;">
+            <span class="badge badge-warning">Beta</span> <strong>Housekeeping gene suggestions are in beta.</strong> Please review the evidence tier and primary citations before selecting normalization controls.
+          </div>
           <div id="hkSelectedMeta" style="display: none; margin-bottom: 4px;"></div>
           <div>
             <strong>MIQE note:</strong> Ranked starting candidates for qPCR normalization. Always validate expression stability (e.g., geNorm, NormFinder, BestKeeper) in your own experimental conditions and normalize with &ge;2 reference genes.

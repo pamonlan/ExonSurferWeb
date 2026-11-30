@@ -2,6 +2,13 @@
 
 All notable changes to ExonSurferWeb are documented in this file.
 
+## [2.0.0-rc3] - 2026-11-30
+
+### Added
+- **Efficiency-corrected qPCR relative quantification (`qpcr_analysis`, Beta)**: independent open-source implementation of the Pfaffl (2001/2002) mathematical model alongside Classical $2^{-\Delta\Delta C_t}$ (Livak & Schmittgen 2001), refactored into focused modules (`utils.py`, `ddct.py`, `pfaffl.py`, `plots.py`). Supports multi-reference geometric averaging (Vandesompele et al. 2002), per-gene PCR efficiency inputs ($E$), pairwise bootstrapping for 68% (SE-equivalent) and 95% confidence intervals, pair-wise fixed reallocation randomization testing for $P(H_1)$, low-sample-size permutation floor warnings, whisker-box plots of simulated ratio distributions ($Y$), automated reference-gene stability warnings, an updated $n=5$ example Excel dataset, and method-specific copy-ready manuscript Methods paragraphs.
+- **Beta & Research Use Only disclaimers**: added Beta badges/warnings to the housekeeping toggle (`index.html`, shown only when enabled) and qPCR module (`qpcr_result.html`), Research Use Only footer disclaimer (`base.html`), and Research Use Only / Trademarks / independent-implementation legal notice + updated *BMC Genomics* 2024 citation in `imprint.html`.
+- Added qPCR quantification references (Pfaffl 2001, Pfaffl et al. 2002, Vandesompele et al. 2002, Livak & Schmittgen 2001) to `references.html`.
+
 ## [2.0.0-rc2] - 2026-11-27
 
 ### Added

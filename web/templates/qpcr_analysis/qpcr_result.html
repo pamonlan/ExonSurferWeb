@@ -1,70 +1,111 @@
 {% extends "base.html" %}
 
-{% block title %}qPCR Analysis — ΔΔCt{% endblock %}
+{% block title %}qPCR Relative Quantification — ExonSurfer{% endblock %}
 
 {% block body %}
 <div class="container py-4" style="padding-top: 3%">
-  <h2 class="mb-1">qPCR ΔΔCt Analysis</h2>
-  <p class="text-muted mb-4">Upload your Ct values Excel file to calculate relative expression.</p>
+  <div class="d-flex align-items-center gap-2 mb-1">
+    <h2 class="mb-0">qPCR Relative Quantification</h2>
+    <span class="badge bg-warning text-dark">Beta</span>
+  </div>
+  <p class="text-muted mb-2">Upload your Ct values Excel file to calculate relative gene expression using either <strong>Efficiency-corrected relative quantification (Pfaffl + randomization)</strong> or <strong>Classical 2<sup>-&Delta;&Delta;Ct</sup> (Livak)</strong>.</p>
+  <div class="alert alert-warning py-2 px-3 small mb-4">
+    <strong>Beta &amp; Research Use Only:</strong> This qPCR quantification module is in beta and intended strictly for academic research. It is an independent open-source implementation of published mathematical models (Pfaffl 2001/2002; Vandesompele et al. 2002; Livak &amp; Schmittgen 2001) and is not validated for clinical or diagnostic use.
+  </div>
 
   <!-- ── Step 1: File upload ───────────────────────────────────────────── -->
   <div class="card mb-3">
     <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-      <span>1 · Upload file</span>
+      <span>1 &middot; Upload file</span>
       <a href="{% url 'qpcr_analysis:download_example' %}" class="btn btn-sm btn-outline-secondary">
         Download example (.xlsx)
       </a>
     </div>
     <div class="card-body">
       <div class="row g-3 align-items-end">
-        <div class="col-md-6">
+        <div class="col-md-5">
           <label class="form-label">Excel file (.xlsx)</label>
           <input type="file" id="fileInput" class="form-control" accept=".xlsx,.xls">
         </div>
-        <div class="col-md-3" id="sheetWrapper" style="display:none">
+        <div class="col-md-2" id="sheetWrapper" style="display:none">
           <label class="form-label">Sheet</label>
           <select id="sheetSelect" class="form-select"></select>
         </div>
-        <div class="col-md-3" id="groupColWrapper" style="display:none">
+        <div class="col-md-2" id="groupColWrapper" style="display:none">
           <label class="form-label">Group column</label>
           <select id="groupColSelect" class="form-select"></select>
         </div>
-        <!-- dentro del Step 1 card, después de groupColWrapper -->
         <div class="col-md-3" id="repColWrapper" style="display:none">
-        <label class="form-label">Biological replicate column <small class="text-muted">(optional)</small></label>
-        <select id="repColSelect" class="form-select">
-            <option value="">— none (already averaged) —</option>
-        </select>
+          <label class="form-label">Biological replicate column <small class="text-muted">(optional)</small></label>
+          <select id="repColSelect" class="form-select">
+            <option value="">&mdash; none (already averaged) &mdash;</option>
+          </select>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ── Step 2: Gene & group configuration ───────────────────────────── -->
+  <!-- ── Step 2: Method, genes & groups ────────────────────────────────── -->
   <div id="configSection" style="display:none">
     <div class="card mb-3">
-      <div class="card-header fw-semibold">2 · Gene selection</div>
+      <div class="card-header fw-semibold">2 &middot; Analysis method &amp; plot style</div>
       <div class="card-body">
-        <div class="row g-4">
+        <div class="row g-3 align-items-end">
           <div class="col-md-6">
-            <label class="form-label">Housekeeping / reference gene</label>
-            <select id="refGeneSelect" class="form-select mb-3"></select>
-            <label class="form-label">Target genes <small class="text-muted">(multi-select)</small></label>
-            <div id="geneCheckboxes" class="border rounded p-2" style="max-height:200px;overflow-y:auto"></div>
+            <label class="form-label">Quantification method</label>
+            <select id="methodSelect" class="form-select">
+              <option value="pfaffl" selected>Efficiency-corrected relative quantification (Pfaffl + randomization test)</option>
+              <option value="ddct">Classical 2^-ΔΔCt (Livak &amp; Schmittgen + Welch's t-test)</option>
+            </select>
           </div>
-          <div class="col-md-6">
-            <label class="form-label">Reference group (denominator)</label>
-            <select id="refGroupSelect" class="form-select mb-3"></select>
-            <label class="form-label">Group order <small class="text-muted">(drag to reorder)</small></label>
-            <ul id="groupOrder" class="list-group" style="cursor:grab"></ul>
+          <div class="col-md-3" id="plotTypeWrapper">
+            <label class="form-label">Plot type</label>
+            <select id="plotTypeSelect" class="form-select">
+              <option value="box" selected>Whisker-box plot (bootstrapped ratio Y)</option>
+              <option value="bar">Grouped bar chart (95% CI)</option>
+            </select>
+          </div>
+          <div class="col-md-3" id="nIterWrapper">
+            <label class="form-label">Randomizations</label>
+            <select id="nIterSelect" class="form-select">
+              <option value="2000">2,000</option>
+              <option value="5000">5,000</option>
+              <option value="10000" selected>10,000 (recommended)</option>
+            </select>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ── Step 3: Colour map ──────────────────────────────────────────── -->
     <div class="card mb-3">
-      <div class="card-header fw-semibold">3 · Group colours</div>
+      <div class="card-header fw-semibold">3 &middot; Gene selection &amp; PCR efficiencies</div>
+      <div class="card-body">
+        <div class="row g-4">
+          <div class="col-md-6">
+            <label class="form-label">Housekeeping / reference gene(s) <small class="text-muted">(select &ge;1; geometric mean used when &ge;2)</small></label>
+            <div id="refGeneCheckboxes" class="border rounded p-2 mb-3" style="max-height:160px;overflow-y:auto"></div>
+
+            <label class="form-label">Target genes <small class="text-muted">(multi-select)</small></label>
+            <div id="geneCheckboxes" class="border rounded p-2" style="max-height:180px;overflow-y:auto"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Reference group (control / denominator)</label>
+            <select id="refGroupSelect" class="form-select mb-3"></select>
+            <label class="form-label">Group order <small class="text-muted">(drag to reorder)</small></label>
+            <ul id="groupOrder" class="list-group mb-3" style="cursor:grab"></ul>
+
+            <div id="efficiencyWrapper">
+              <label class="form-label">PCR amplification efficiency (<em>E</em>) per gene <small class="text-muted">(default 2.00 = 100%; E = 10<sup>-1/slope</sup>)</small></label>
+              <div id="efficiencyInputs" class="border rounded p-2" style="max-height:180px;overflow-y:auto"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Step 4: Colour map ──────────────────────────────────────────── -->
+    <div class="card mb-3">
+      <div class="card-header fw-semibold">4 &middot; Group colours</div>
       <div class="card-body">
         <div id="colorPickers" class="d-flex flex-wrap gap-3"></div>
       </div>
@@ -78,10 +119,13 @@
 
   <!-- ── Results ──────────────────────────────────────────────────────── -->
   <div id="resultsSection" style="display:none" class="mt-4">
+    <div id="lowNWarningAlert" class="alert alert-info mb-3" style="display:none"></div>
+    <div id="refWarningAlert" class="alert alert-warning mb-3" style="display:none"></div>
+
     <div class="card mb-3">
       <div class="card-header fw-semibold">Results</div>
       <div class="card-body p-0">
-        <div id="plotDiv" style="width:100%;min-height:420px"></div>
+        <div id="plotDiv" style="width:100%;min-height:440px"></div>
       </div>
     </div>
     <div class="card mb-3">
@@ -89,12 +133,7 @@
       <div class="card-body p-0">
         <div class="table-responsive">
           <table class="table table-sm table-striped mb-0" id="summaryTable">
-            <thead class="table-dark">
-              <tr>
-                <th>Gene</th><th>Group</th><th>Fold change</th>
-                <th>SD (ΔCt)</th><th>Range (±SD)</th><th>p-value</th><th>Sig.</th><th>n</th>
-              </tr>
-            </thead>
+            <thead class="table-dark" id="summaryThead"></thead>
             <tbody id="summaryTbody"></tbody>
           </table>
         </div>
@@ -113,34 +152,27 @@
 
   <div id="errorAlert" class="alert alert-danger mt-3" style="display:none"></div>
 </div>
-
 {% endblock %}
 
 {% block js %}
-
-<!-- SortableJS CDN (tiny, no extra deps) -->
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-<!-- Plotly CDN -->
 <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
 
 <script>
-// ── State ────────────────────────────────────────────────────────────────
 const state = {
-  fileData: null,      // base64 or we just resend the File object
   sheets: [],
   numericCols: [],
   groupCols: [],
+  repColCandidates: [],
   groups: [],
   colors: {},
 };
 
-// Default colour palette for up to 8 groups
 const DEFAULT_COLORS = [
-  "#808080","#000000","#e41a1c","#377eb8",
-  "#4daf4a","#984ea3","#ff7f00","#a65628",
+  "#808080","#355C8E","#e41a1c","#4daf4a",
+  "#984ea3","#ff7f00","#a65628","#000000",
 ];
 
-// ── Helpers ──────────────────────────────────────────────────────────────
 function showError(msg) {
   const el = document.getElementById("errorAlert");
   el.textContent = msg;
@@ -148,6 +180,10 @@ function showError(msg) {
 }
 function clearError() {
   document.getElementById("errorAlert").style.display = "none";
+}
+function getCookie(name) {
+  const v = document.cookie.match("(^|;)\\s*" + name + "\\s*=\\s*([^;]+)");
+  return v ? v.pop() : "";
 }
 function buildFormData(extra = {}) {
   const fd = new FormData();
@@ -161,12 +197,16 @@ function buildFormData(extra = {}) {
   fd.append("csrfmiddlewaretoken", getCookie("csrftoken"));
   return fd;
 }
-function getCookie(name) {
-  const v = document.cookie.match("(^|;)\\s*" + name + "\\s*=\\s*([^;]+)");
-  return v ? v.pop() : "";
-}
 
-// ── Step 1: File upload → parse ──────────────────────────────────────────
+function toggleMethodOptions() {
+  const isPfaffl = document.getElementById("methodSelect").value === "pfaffl";
+  document.getElementById("plotTypeWrapper").style.display = isPfaffl ? "" : "none";
+  document.getElementById("nIterWrapper").style.display = isPfaffl ? "" : "none";
+  document.getElementById("efficiencyWrapper").style.display = isPfaffl ? "" : "none";
+}
+document.getElementById("methodSelect").addEventListener("change", toggleMethodOptions);
+
+// Step 1: Upload & parse Excel
 document.getElementById("fileInput").addEventListener("change", async () => {
   clearError();
   const file = document.getElementById("fileInput").files[0];
@@ -177,9 +217,7 @@ document.getElementById("fileInput").addEventListener("change", async () => {
   fd.append("csrfmiddlewaretoken", getCookie("csrftoken"));
 
   try {
-    const res = await fetch("{% url 'qpcr_analysis:parse_excel' %}", {
-      method: "POST", body: fd,
-    });
+    const res = await fetch("{% url 'qpcr_analysis:parse_excel' %}", { method: "POST", body: fd });
     const data = await res.json();
     if (data.error) { showError(data.error); return; }
 
@@ -187,21 +225,18 @@ document.getElementById("fileInput").addEventListener("change", async () => {
     state.numericCols = data.numeric_cols;
     state.groupCols = data.group_cols;
     state.groups = data.groups;
-    state.repColCandidates = data.rep_col_candidates;  // ← añadir en el fileInput listener
+    state.repColCandidates = data.rep_col_candidates;
 
-    // Populate sheet selector
-    const sheetSel = document.getElementById("sheetSelect");
-    sheetSel.innerHTML = data.sheets.map(s => `<option>${s}</option>`).join("");
+    document.getElementById("sheetSelect").innerHTML = data.sheets.map(s => `<option>${s}</option>`).join("");
     document.getElementById("sheetWrapper").style.display = "";
 
-    // Populate group column selector
-    const gcSel = document.getElementById("groupColSelect");
-    gcSel.innerHTML = data.group_cols.map(
+    document.getElementById("groupColSelect").innerHTML = data.group_cols.map(
       c => `<option ${c === data.default_group_col ? "selected" : ""}>${c}</option>`
     ).join("");
     document.getElementById("groupColWrapper").style.display = "";
 
     renderConfig(data.numeric_cols, data.groups);
+    toggleMethodOptions();
     document.getElementById("configSection").style.display = "";
     document.getElementById("resultsSection").style.display = "none";
   } catch (e) {
@@ -209,74 +244,63 @@ document.getElementById("fileInput").addEventListener("change", async () => {
   }
 });
 
-// Re-parse on sheet change
 document.getElementById("sheetSelect").addEventListener("change", async () => {
   clearError();
-  const fd = buildFormData();
-  const res = await fetch("{% url 'qpcr_analysis:parse_excel' %}", {
-    method: "POST", body: fd,
-  });
+  const res = await fetch("{% url 'qpcr_analysis:parse_excel' %}", { method: "POST", body: buildFormData() });
   const data = await res.json();
   if (data.error) { showError(data.error); return; }
   state.numericCols = data.numeric_cols;
   state.groupCols = data.group_cols;
   state.groups = data.groups;
   state.repColCandidates = data.rep_col_candidates;
-
-  const gcSel = document.getElementById("groupColSelect");
-  gcSel.innerHTML = data.group_cols.map(
+  document.getElementById("groupColSelect").innerHTML = data.group_cols.map(
     c => `<option ${c === data.default_group_col ? "selected" : ""}>${c}</option>`
   ).join("");
   renderConfig(data.numeric_cols, data.groups);
 });
 
-// Reload group levels on group-column change
 document.getElementById("groupColSelect").addEventListener("change", async () => {
   clearError();
-  const fd = buildFormData();
-  const res = await fetch("{% url 'qpcr_analysis:get_groups' %}", {
-    method: "POST", body: fd,
-  });
+  const res = await fetch("{% url 'qpcr_analysis:get_groups' %}", { method: "POST", body: buildFormData() });
   const data = await res.json();
   if (data.error) { showError(data.error); return; }
   state.groups = data.groups;
-  const rgSel = document.getElementById("refGroupSelect");
-  rgSel.innerHTML = data.groups.map(g => `<option>${g}</option>`).join("");
+  document.getElementById("refGroupSelect").innerHTML = data.groups.map(g => `<option>${g}</option>`).join("");
   renderGroupOrder(data.groups);
   renderColorPickers(data.groups);
 });
 
-// ── Render config form ───────────────────────────────────────────────────
 function renderConfig(numericCols, groups) {
-  // Housekeeping selector
-  const refSel = document.getElementById("refGeneSelect");
-  refSel.innerHTML = numericCols.map(c => `<option>${c}</option>`).join("");
+  // Reference gene checkboxes (first gene pre-checked)
+  document.getElementById("refGeneCheckboxes").innerHTML = numericCols.map((c, i) => `
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" id="ref_${i}" value="${c}" ${i === 0 ? "checked" : ""}>
+      <label class="form-check-label" for="ref_${i}">${c}</label>
+    </div>`).join("");
 
   // Target gene checkboxes
-  const box = document.getElementById("geneCheckboxes");
-  box.innerHTML = numericCols.map((c, i) => `
+  document.getElementById("geneCheckboxes").innerHTML = numericCols.map((c, i) => `
     <div class="form-check">
       <input class="form-check-input" type="checkbox" id="gene_${i}" value="${c}">
       <label class="form-check-label" for="gene_${i}">${c}</label>
     </div>`).join("");
 
-  // Reference group selector
-  const rgSel = document.getElementById("refGroupSelect");
-  rgSel.innerHTML = groups.map(g => `<option>${g}</option>`).join("");
+  // Per-gene PCR efficiency inputs (default 2.00 = 100%)
+  document.getElementById("efficiencyInputs").innerHTML = numericCols.map((c, i) => `
+    <div class="d-flex align-items-center justify-content-between mb-1">
+      <label class="small mb-0 me-2" for="eff_${i}">${c}</label>
+      <input type="number" id="eff_${i}" data-gene="${c}" class="form-control form-control-sm"
+             style="width:95px" value="2.00" min="1.50" max="2.20" step="0.01">
+    </div>`).join("");
 
-  // Draggable group order list
+  document.getElementById("refGroupSelect").innerHTML = groups.map(g => `<option>${g}</option>`).join("");
   renderGroupOrder(groups);
-
-  // Colour pickers
   renderColorPickers(groups);
 
-  // ── Bio rep column selector ──────────────────────────────────────────
-  const groupColValue = document.getElementById("groupColSelect").value;  // ← fix
   const repSel = document.getElementById("repColSelect");
-  const nonNumeric = state.groupCols.filter(c => c !== groupColValue);
-    repSel.innerHTML = `<option value="">— none (already averaged) —</option>` +
+  repSel.innerHTML = `<option value="">&mdash; none (already averaged) &mdash;</option>` +
     state.repColCandidates.map(c => `<option value="${c}">${c}</option>`).join("");
-    document.getElementById("repColWrapper").style.display = "";
+  document.getElementById("repColWrapper").style.display = "";
 }
 
 function renderGroupOrder(groups) {
@@ -297,90 +321,150 @@ function renderColorPickers(groups) {
       <div class="d-flex align-items-center gap-2">
         <input type="color" id="color_${i}" value="${col}"
                class="form-control form-control-color"
-               data-group="${g}"
-               title="${g}"
+               data-group="${g}" title="${g}"
                oninput="state.colors[this.dataset.group]=this.value">
         <label for="color_${i}" class="mb-0">${g}</label>
       </div>`;
   }).join("");
 }
 
-// ── Step 2: Run analysis ─────────────────────────────────────────────────
+// Step 2: Run analysis
 document.getElementById("runBtn").addEventListener("click", async () => {
   clearError();
 
-  const genes = [...document.querySelectorAll("#geneCheckboxes input:checked")]
-    .map(el => el.value);
-  const refGene = document.getElementById("refGeneSelect").value;
+  const refGenes = [...document.querySelectorAll("#refGeneCheckboxes input:checked")].map(el => el.value);
+  const genes = [...document.querySelectorAll("#geneCheckboxes input:checked")].map(el => el.value);
   const refGroup = document.getElementById("refGroupSelect").value;
-  const groupOrder = [...document.querySelectorAll("#groupOrder li")]
-    .map(li => li.dataset.group);
+  const groupOrder = [...document.querySelectorAll("#groupOrder li")].map(li => li.dataset.group);
+  const method = document.getElementById("methodSelect").value;
+  const plotType = document.getElementById("plotTypeSelect").value;
+  const nIter = document.getElementById("nIterSelect").value;
   const colorMap = JSON.stringify(state.colors);
 
+  if (!refGenes.length) { showError("Select at least one housekeeping / reference gene."); return; }
   if (!genes.length) { showError("Select at least one target gene."); return; }
-  if (genes.includes(refGene)) {
-    showError("Housekeeping gene cannot also be a target gene."); return;
+  const overlap = genes.filter(g => refGenes.includes(g));
+  if (overlap.length) {
+    showError("Gene(s) cannot be both reference and target: " + overlap.join(", ")); return;
   }
+
+  const efficiencies = {};
+  document.querySelectorAll("#efficiencyInputs input").forEach(inp => {
+    efficiencies[inp.dataset.gene] = parseFloat(inp.value) || 2.0;
+  });
 
   document.getElementById("runSpinner").style.display = "";
   document.getElementById("runBtn").disabled = true;
 
   const fd = buildFormData({
-    ref_gene: refGene,
+    ref_genes: refGenes,
     ref_group: refGroup,
     genes: genes,
     group_order: groupOrder,
     color_map: colorMap,
-    rep_col:   document.getElementById("repColSelect").value,  // ← nuevo
-
+    rep_col: document.getElementById("repColSelect").value,
+    method: method,
+    plot_type: plotType,
+    n_iter: nIter,
+    efficiencies: JSON.stringify(efficiencies),
   });
 
   try {
-    const res = await fetch("{% url 'qpcr_analysis:run_analysis' %}", {
-      method: "POST", body: fd,
-    });
+    const res = await fetch("{% url 'qpcr_analysis:run_analysis' %}", { method: "POST", body: fd });
     const data = await res.json();
     if (data.error) { showError(data.error); return; }
 
-    // Render Plotly chart
+    // Low-n permutation floor warning (e.g., n=3 vs n=3 -> 20 combinations -> min p = 0.10)
+    const lowNEl = document.getElementById("lowNWarningAlert");
+    if (data.low_n_warnings && data.low_n_warnings.length) {
+      const w = data.low_n_warnings[0];
+      lowNEl.innerHTML =
+        `<strong>Small sample-size note for permutation test:</strong> With <em>n</em> = ${w.n_ctrl} vs ${w.n_sample} biological replicates, only ${w.n_comb} unique group reallocations exist, so the minimum mathematically possible two-sided permutation <em>P(H1)</em> is <strong>${w.p_min.toFixed(4)}</strong> (cannot reach &lt; 0.05 regardless of effect size). Inspect the <strong>95% bootstrap CI</strong>, use &ge;4 biological replicates per group, or switch to Classical 2<sup>-&Delta;&Delta;Ct</sup> (Welch's <em>t</em>-test).`;
+      lowNEl.style.display = "block";
+    } else {
+      lowNEl.style.display = "none";
+    }
+
+    // Reference stability warnings
+    const warnEl = document.getElementById("refWarningAlert");
+    if (data.ref_warnings && data.ref_warnings.length) {
+      const items = data.ref_warnings.map(
+        w => `<strong>${w.ref_gene}</strong> shifted in <em>${w.group}</em> (&Delta;Ct = ${w.delta_ct > 0 ? "+" : ""}${w.delta_ct}, p = ${w.pvalue.toFixed(4)})`
+      ).join("; ");
+      warnEl.innerHTML = `<strong>Reference gene stability warning:</strong> ${items}. Consider validating reference gene stability or adding additional housekeeping controls.`;
+      warnEl.style.display = "block";
+    } else {
+      warnEl.style.display = "none";
+    }
+
     Plotly.react("plotDiv", data.plot.data, data.plot.layout, {responsive: true});
     document.getElementById("resultsSection").style.display = "";
 
-    // Populate summary table
+    const thead = document.getElementById("summaryThead");
     const tbody = document.getElementById("summaryTbody");
-    tbody.innerHTML = data.table.map(r => `
-      <tr>
-        <td>${r.gene}</td>
-        <td>${r.group}</td>
-        <td>${r.mean_expr.toFixed(4)}</td>
-        <td>${r.se_expr.toFixed(4)}</td>
-        <td>[${r.lower.toFixed(3)}, ${r.upper.toFixed(3)}]</td>
-        <td>${r.pvalue.toFixed(4)}</td>
-        <td><strong>${r.stars}</strong></td>
-        <td>${r.n}</td>
-      </tr>`).join("");
+    if (data.method === "pfaffl") {
+      thead.innerHTML = `<tr>
+        <th>Gene</th><th>Group</th><th>Expression</th>
+        <th>68% CI (SE)</th><th>95% CI</th><th>P(H1)</th><th>Result</th><th>n</th>
+      </tr>`;
+      tbody.innerHTML = data.table.map(r => `
+        <tr>
+          <td>${r.gene}</td>
+          <td>${r.group}</td>
+          <td><strong>${r.mean_expr.toFixed(3)}</strong></td>
+          <td>[${r.ci68_low.toFixed(3)}, ${r.ci68_high.toFixed(3)}]</td>
+          <td>[${r.lower.toFixed(3)}, ${r.upper.toFixed(3)}]</td>
+          <td>${r.pvalue.toFixed(4)}</td>
+          <td><strong>${r.direction === "ref" ? "ref" : (r.direction === "ns" ? "ns" : `${r.direction} (${r.stars})`)}</strong></td>
+          <td>${r.n}</td>
+        </tr>`).join("");
+    } else {
+      thead.innerHTML = `<tr>
+        <th>Gene</th><th>Group</th><th>Fold change</th>
+        <th>SD (&Delta;Ct)</th><th>Range (&plusmn;SD)</th><th>p-value</th><th>Sig.</th><th>n</th>
+      </tr>`;
+      tbody.innerHTML = data.table.map(r => `
+        <tr>
+          <td>${r.gene}</td>
+          <td>${r.group}</td>
+          <td><strong>${r.mean_expr.toFixed(4)}</strong></td>
+          <td>${r.se_expr.toFixed(4)}</td>
+          <td>[${r.lower.toFixed(3)}, ${r.upper.toFixed(3)}]</td>
+          <td>${r.pvalue.toFixed(4)}</td>
+          <td><strong>${r.stars}</strong></td>
+          <td>${r.n}</td>
+        </tr>`).join("");
+    }
 
-    // Populate copy-ready methods paragraph
+    // Copy-ready Methods paragraph
     const repCol = document.getElementById("repColSelect").value;
-    const geneList = genes.length > 1
-      ? genes.slice(0, -1).join(", ") + " and " + genes[genes.length - 1]
-      : genes[0];
-    const repSentence = repCol
-      ? ` Technical replicates were averaged per biological replicate (${repCol}) prior to normalization.`
-      : "";
-    const methodsText =
-      `Relative expression of ${geneList} was quantified using the 2^-ΔΔCt method ` +
-      `(Livak & Schmittgen, Methods 2001) implemented in ExonSurfer ` +
-      `(Monfort-Lanzas et al., BMC Genomics 2024; doi:10.1186/s12864-024-10456-2), ` +
-      `assuming 100% amplification efficiency.${repSentence} ` +
-      `Ct values were normalized to ${refGene} (ΔCt = Ct_target − Ct_reference) and calibrated ` +
-      `to the mean ΔCt of the ${refGroup} group (ΔΔCt = mean ΔCt_group − mean ΔCt_reference). ` +
-      `Fold changes are reported as 2^-ΔΔCt with asymmetric dispersion bounds 2^-(ΔΔCt ± SD_ΔCt). ` +
-      `Statistical comparisons against ${refGroup} were performed on ΔCt values using two-sided ` +
-      `Welch's t-tests (* p < 0.05, ** p < 0.01, *** p < 0.001).`;
+    const geneList = genes.length > 1 ? genes.slice(0, -1).join(", ") + " and " + genes[genes.length - 1] : genes[0];
+    const refList = refGenes.length > 1 ? refGenes.slice(0, -1).join(", ") + " and " + refGenes[refGenes.length - 1] : refGenes[0];
+    const repSentence = repCol ? ` Technical replicates were averaged per biological replicate (${repCol}) prior to normalization.` : "";
+
+    let methodsText;
+    if (data.method === "pfaffl") {
+      const multiRefNote = refGenes.length > 1
+        ? ` using the geometric mean of ${refList} (Vandesompele et al., Genome Biology 2002; doi:10.1186/gb-2002-3-7-research0034)`
+        : ` normalized to ${refList}`;
+      methodsText =
+        `Relative expression of ${geneList} against ${refGroup} was calculated using efficiency-corrected relative quantification ` +
+        `(Pfaffl, Nucleic Acids Research 2001; doi:10.1093/nar/29.9.e45) implemented in ExonSurfer ` +
+        `(Monfort-Lanzas et al., BMC Genomics 2024; doi:10.1186/s12864-024-10456-2)${multiRefNote}.${repSentence} ` +
+        `Non-parametric 68% (SE-equivalent) and 95% confidence intervals were estimated by pairwise bootstrapping of control–sample pairs (${nIter} iterations), ` +
+        `and two-sided significance P(H1) was assessed via a pair-wise fixed reallocation randomization test (${nIter} permutations; ` +
+        `Pfaffl, Horgan & Dempfle, Nucleic Acids Research 2002; doi:10.1093/nar/30.9.e36; * p < 0.05, ** p < 0.01, *** p < 0.001).`;
+    } else {
+      methodsText =
+        `Relative expression of ${geneList} was quantified using the 2^-ΔΔCt method ` +
+        `(Livak & Schmittgen, Methods 2001; doi:10.1006/meth.2001.1262) implemented in ExonSurfer ` +
+        `(Monfort-Lanzas et al., BMC Genomics 2024; doi:10.1186/s12864-024-10456-2), assuming 100% amplification efficiency.${repSentence} ` +
+        `Ct values were normalized to ${refList} and calibrated to the mean ΔCt of ${refGroup}. ` +
+        `Fold changes are reported as 2^-ΔΔCt with asymmetric dispersion bounds 2^-(ΔΔCt ± SD_ΔCt). ` +
+        `Statistical comparisons against ${refGroup} were performed on ΔCt values using two-sided Welch's t-tests (* p < 0.05, ** p < 0.01, *** p < 0.001).`;
+    }
     document.getElementById("methodsParagraph").textContent = methodsText;
 
-    // Scroll to results
     document.getElementById("resultsSection").scrollIntoView({behavior: "smooth"});
   } catch (e) {
     showError("Analysis failed: " + e.message);
