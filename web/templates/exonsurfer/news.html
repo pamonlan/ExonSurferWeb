@@ -15,13 +15,60 @@
         <h4 class="mb-0">
           <i class="fa fa-newspaper-o mr-2"></i> What's New
         </h4>
-        <span class="badge badge-light text-dark shadow-sm" style="font-size: 0.9rem;">Current Version: v1.4</span>
+        <span class="badge badge-light text-dark shadow-sm" style="font-size: 0.9rem;">Current Version: v2.0</span>
       </div>
 
       <div class="card-body">
 
-        <!-- v1.4 -->
+        <!-- v2.0 -->
         <div class="row">
+          <div class="col-md-2 text-center text-muted">
+            <h5 class="font-weight-bold mb-0">Nov 2026</h5>
+            <small class="font-weight-bold text-dark">v2.0.0</small>
+          </div>
+
+          <div class="col-md-10 border-left pl-4">
+            <h5 class="font-weight-bold" style="color: #355C8E;">ExonSurfer 2.0: Efficiency-Corrected qPCR Quantification, Curated Housekeeping Genes &amp; 2&times; Faster BLAST</h5>
+            <p class="text-secondary">A major release unifying exon&ndash;exon junction primer design across 14 species with curated reference-gene recommendations, efficiency-corrected relative qPCR quantification, and substantial speed and reliability upgrades.</p>
+
+            <h6 class="font-weight-bold mt-4 text-dark" style="border-bottom: 2px solid #eee; padding-bottom: 5px;">
+              <i class="fa fa-bar-chart" style="color: #355C8E;"></i> qPCR Relative Quantification &amp; Housekeeping Genes
+            </h6>
+            <ul class="list-unstyled mt-3">
+              <li class="mb-3">
+                <span class="badge badge-pill badge-success px-2 mr-1">NEW</span>
+                <strong>Efficiency-Corrected qPCR Relative Quantification (Beta):</strong> Independent open-source implementation of the Pfaffl (2001/2002) mathematical model alongside Classical 2<sup>&minus;&Delta;&Delta;Ct</sup> (Livak &amp; Schmittgen 2001). Supports multi-reference geometric averaging (Vandesompele et al. 2002), per-gene PCR amplification efficiencies (<em>E</em>), pairwise bootstrapping for 68% (SE-equivalent) and 95% confidence intervals, interactive whisker-box plots of simulated ratio distributions, pair-wise fixed reallocation randomization testing for <em>P</em>(H<sub>1</sub>), automated reference-gene stability and small-<em>n</em> permutation warnings, a styled 3-sheet example Excel workbook, and copy-ready manuscript Methods paragraphs.
+              </li>
+              <li class="mb-3">
+                <span class="badge badge-pill badge-success px-2 mr-1">NEW</span>
+                <strong>Curated Top-50 Housekeeping Genes across 14 Species (Beta):</strong> 700 protein-coding reference-gene candidates (50 per organism, 100% verified against ExonSurfer's GTF databases) curated from HRT Atlas, PaGenBase, RED v1, peer-reviewed qPCR validation studies, and Ensembl Plants / WormBase ParaSite 1-to-1 orthologs. Accessible directly from the home-page toggle with evidence tiers, clickable PubMed/DOI citations, and MIQE validation guidance.
+              </li>
+            </ul>
+
+            <h6 class="font-weight-bold mt-4 text-dark" style="border-bottom: 2px solid #eee; padding-bottom: 5px;">
+              <i class="fa fa-cogs" style="color: #355C8E;"></i> ExonSurfer Core &amp; Infrastructure
+            </h6>
+            <ul class="list-unstyled mt-3">
+              <li class="mb-3">
+                <span class="badge badge-pill badge-info px-2 mr-1 text-white">IMPROVED</span>
+                <strong>~2&times; Faster Primer Specificity Screening:</strong> Automatic FASTA deduplication before <code>blastn</code> (~70% fewer redundant alignments) and in-memory caching of species ID tables — bit-for-bit identical primer results in roughly half the time.
+              </li>
+              <li class="mb-3">
+                <span class="badge badge-pill badge-info px-2 mr-1 text-white">IMPROVED</span>
+                <strong>3-Step Progressive Fallback &amp; Lazy Loading:</strong> Automatic progressive relaxation of junction constraints when strict settings return zero candidates, plus lazy-loaded species gene dropdowns for instant page loads.
+              </li>
+              <li class="mb-3">
+                <span class="badge badge-pill badge-warning px-2 mr-1 text-white">FIX</span>
+                <strong>Non-Model Organism &amp; Genome Fixes:</strong> Fixed <i>Zea mays</i> GTF schema columns, <i>Danio rerio</i> chromosome 25, <i>Litomosoides sigmodontis</i> scaffold lookup, dotted isoform IDs, FASTA genomic off-target slicing, and CVE-patched Python 3.10 / Django 4.2 runtime with explicit Research Use Only notices.
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <hr class="my-5">
+
+        <!-- v1.4 -->
+        <div class="row" style="opacity: 0.85;">
           <div class="col-md-2 text-center text-muted">
             <h5 class="font-weight-bold mb-0">May 2026</h5>
             <small class="font-weight-bold text-dark">v1.4.0</small>

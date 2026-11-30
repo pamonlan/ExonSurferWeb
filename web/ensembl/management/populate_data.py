@@ -195,13 +195,93 @@ def populate_housekeeping_genes():
             se.create_model(HousekeepingGene)
         print("[+] Recreated ensembl_housekeepinggene table with updated 2.0-rc2 schema", flush=True)
 
-    try:
-        df.to_sql(name=table_name_local, if_exists="append", con=create_engine(), index=False)
-    except IntegrityError:
-        print("[+] Warning: The housekeeping gene data already exists in the database", flush=True)
-    else:
-        print(f"[+] Housekeeping gene data inserted ({len(df)} rows across {df['species'].nunique()} species)", flush=True)
-        update_pk(table_name_local)
+    csv_pairs = set(zip(df["species"], df["gene_id"]))
+    db_pairs = set(HousekeepingGene.objects.values_list("species", "gene_id"))
+    if db_pairs == csv_pairs:
+        print(f"[+] Housekeeping gene table already up to date ({len(db_pairs)} rows)", flush=True)
+        return
+
+    if db_pairs:
+        HousekeepingGene.objects.all().delete()
+        print("[+] Refreshing ensembl_housekeepinggene with updated Top-50 CSV", flush=True)
+
+    df.to_sql(name=table_name_local, if_exists="append", con=create_engine(), index=False)
+    print(f"[+] Housekeeping gene data inserted ({len(df)} rows across {df['species'].nunique()} species)", flush=True)
+    update_pk(table_name_local)
+
+
+def populate_precomputed_hk():
+    """
+    Load pre-computed default ExonSurfer primer sessions for all 700 curated
+    HousekeepingGene entries from web/ensembl/data/precomputed_hk_sessions.tar.gz
+    into Postgres and settings.DATA_DIR (idempotent; skips already-cached genes).
+    """
+    import json
+    import tarfile
+    from django.conf import settings
+    from primerblast.models import PrimerConfig, Result, Session
+
+    tar_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "data",
+        "precomputed_hk_sessions.tar.gz",
+    )
+    if not os.path.exists(tar_path):
+        print(f"[!] Precomputed HK archive not found ({tar_path}). Skipping.", flush=True)
+        return
+
+    default_cfg = PrimerConfig(primer_junction_design="spann_junction")
+    existing_keys = set()
+    for sess in Session.objects.filter(is_run=True).select_related("primer_config"):
+        if sess.primer_config is not None and sess.primer_config == default_cfg:
+            existing_keys.add((sess.species, sess.symbol))
+
+    inserted = 0
+    with tarfile.open(tar_path, "r:gz") as tar:
+        manifest = json.loads(tar.extractfile("manifest.json").read().decode("utf-8"))
+        to_load = [m for m in manifest if (m["species"], m["symbol"]) not in existing_keys]
+        if not to_load:
+            print(f"[+] All {len(manifest)} precomputed HK sessions already cached.", flush=True)
+            return
+
+        members_by_name = {m.name: m for m in tar.getmembers()}
+        for entry in to_load:
+            # Extract result TSV files into DATA_DIR if missing
+            for rel_path in entry["files"].values():
+                dest = os.path.join(settings.DATA_DIR, rel_path)
+                if not os.path.exists(dest):
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    src_member = members_by_name.get(f"files/{rel_path}")
+                    if src_member is not None:
+                        with tar.extractfile(src_member) as src_fh, open(dest, "wb") as dst_fh:
+                            dst_fh.write(src_fh.read())
+
+            cfg = PrimerConfig(primer_junction_design="spann_junction")
+            cfg.save()
+            sess, created = Session.objects.get_or_create(
+                session_id=entry["session_id"],
+                defaults={
+                    "species": entry["species"],
+                    "symbol": entry["symbol"],
+                    "transcript": entry["transcript"],
+                    "primer_config": cfg,
+                    "is_run": True,
+                },
+            )
+            if not created:
+                cfg.delete()
+                if not sess.is_run:
+                    sess.is_run = True
+                    sess.save()
+
+            if not Result.objects.filter(session=sess).exists():
+                res = Result(session=sess)
+                for attr, rel_path in entry["files"].items():
+                    setattr(res, attr, rel_path)
+                res.save()
+            inserted += 1
+
+    print(f"[+] Loaded {inserted} precomputed HK sessions from {os.path.basename(tar_path)}", flush=True)
 
 
 def main():
@@ -231,4 +311,9 @@ def main():
         populate_housekeeping_genes()
     except FileNotFoundError as exc:
         print(f"[!] Housekeeping gene CSV not found ({exc}). Skipping.", flush=True)
+
+    try:
+        populate_precomputed_hk()
+    except Exception as exc:
+        print(f"[!] Precomputed HK session load failed ({exc}). Continuing.", flush=True)
         
