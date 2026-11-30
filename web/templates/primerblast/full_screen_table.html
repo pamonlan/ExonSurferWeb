@@ -91,7 +91,7 @@
                 "targets": 0,
                 "data": "0",
                 "render": function ( data, type, row, meta ) {
-                  return '<a href="/design/primerblast/primer_view/{{identifier}}/'+data+'"  target="_blank">'+data+'</a>';
+                  return '<a href="/design/primerblast/primer_view/{{identifier}}/'+data+'/"  target="_blank">'+data+'</a>';
                 }
               }],
             "ajax": '{% url "results_json" identifier=identifier %}',
