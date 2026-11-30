@@ -18,6 +18,7 @@ from django.db import connections
 
 from ensembl.management.species_config import get_specie
 from ensembl.models import HousekeepingGene, Transcript
+from primer_queue.models import PrimerJob
 from primerblast.models import PrimerConfig, Result, Session
 
 
@@ -131,6 +132,15 @@ def _run_single_hk(task):
         session.refresh_from_db()
 
         if session.is_run:
+            if not PrimerJob.objects.filter(session_id=session).exists():
+                PrimerJob.objects.create(
+                    session_id=session,
+                    job_status="complete",
+                    job_description="Pre-computed housekeeping gene",
+                    job_result="complete",
+                    job_error="",
+                    job_queue="low",
+                )
             res = Result.objects.filter(session_id=session).first()
             n_prim = len(res.get_primer_file()) if res is not None else 0
             row.update({

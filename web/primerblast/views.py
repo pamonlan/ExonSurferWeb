@@ -320,8 +320,8 @@ class ExonSurferView(CreateView):
                 gene = Gene.objects.get(gene_id=session.symbol, species=get_specie(session.species))
             except:
                 gene = None
-            # Obtain PrimerJob from session
-            primer_job = PrimerJob.objects.get(session_id=session)
+            # Obtain PrimerJob from session (may be absent for pre-computed sessions)
+            primer_job = PrimerJob.objects.filter(session_id=session).first()
             #Obtain symbol, transcript and species from the session
             context["species"] = session.species
             context["symbol"] = session.symbol
@@ -334,7 +334,7 @@ class ExonSurferView(CreateView):
             # Check if the primer design has been completed
             # If not, redirect to the job status page
             # If yes, obtain the results and display them
-            if primer_job.job_status == "complete":   
+            if session.is_run or (primer_job is not None and primer_job.job_status == "complete"):   
 
                 df_blast, genomic_blast, df_primers, error_log  = session.run_session()
                 print("[+] Primer design completed")
@@ -386,8 +386,8 @@ class ResultTableView(CreateView):
                 gene = Gene.objects.get(gene_id=session.symbol, species=get_specie(session.species))
             except:
                 gene = None
-            # Obtain PrimerJob from session
-            primer_job = PrimerJob.objects.get(session_id=session)
+            # Obtain PrimerJob from session (may be absent for pre-computed sessions)
+            primer_job = PrimerJob.objects.filter(session_id=session).first()
             #Obtain symbol, transcript and species from the session
             context["species"] = session.species
             context["symbol"] = session.symbol
@@ -400,7 +400,7 @@ class ResultTableView(CreateView):
             # Check if the primer design has been completed
             # If not, redirect to the job status page
             # If yes, obtain the results and display them
-            if primer_job.job_status == "complete":   
+            if session.is_run or (primer_job is not None and primer_job.job_status == "complete"):   
 
                 df_blast, genomic_blast, df_primers, error_log  = session.run_session()
                 print("[+] Primer design completed")

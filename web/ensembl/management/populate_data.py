@@ -219,6 +219,7 @@ def populate_precomputed_hk():
     import json
     import tarfile
     from django.conf import settings
+    from primer_queue.models import PrimerJob
     from primerblast.models import PrimerConfig, Result, Session
 
     tar_path = os.path.join(
@@ -279,6 +280,16 @@ def populate_precomputed_hk():
                 for attr, rel_path in entry["files"].items():
                     setattr(res, attr, rel_path)
                 res.save()
+
+            if not PrimerJob.objects.filter(session_id=sess).exists():
+                PrimerJob.objects.create(
+                    session_id=sess,
+                    job_status="complete",
+                    job_description="Pre-computed housekeeping gene",
+                    job_result="complete",
+                    job_error="",
+                    job_queue="low",
+                )
             inserted += 1
 
     print(f"[+] Loaded {inserted} precomputed HK sessions from {os.path.basename(tar_path)}", flush=True)
