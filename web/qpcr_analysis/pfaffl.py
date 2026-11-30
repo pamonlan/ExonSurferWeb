@@ -1,13 +1,19 @@
 """
-Efficiency-corrected relative quantification (Pfaffl, NAR 2001; Pfaffl, Horgan &
-Dempfle, NAR 2002; Vandesompele et al., Genome Biol 2002):
-  - Step 1: Parse per-gene amplification efficiencies E (_resolve_efficiency)
-  - Step 2: Point estimate with multi-reference geometric mean (_pfaffl_log2_ratio)
-  - Step 3: Pairwise control–sample bootstrapping for Y & CIs (_bootstrap_ratio_distribution)
-  - Step 4: Pair-wise fixed reallocation randomization test for P(H1) (_pairwise_randomization_pvalue)
-  - Step 5: Reference-gene stability check across groups (_check_reference_stability)
+Efficiency-corrected relative quantification
+(Pfaffl, NAR 2001; Pfaffl, Horgan & Dempfle, NAR 2002;
+Vandesompele et al., Genome Biol 2002).
 
-Independent open-source implementation of the published mathematical equations.
+    Step 1: Resolve per-gene amplification efficiencies.
+    Step 2: Compute the Pfaffl expression ratio using multiple
+            reference genes.
+    Step 3: Generate the empirical control-treatment pairwise
+            expression ratio distribution.
+    Step 4: Perform the pair-wise fixed reallocation
+            randomization test.
+    Step 5: Assess reference gene stability across groups.
+
+Independent open-source implementation of published mathematical
+models and statistical extensions.
 """
 
 import math
@@ -20,258 +26,693 @@ from .utils import _direction_label, _stars
 
 def _resolve_efficiency(eff_map, gene):
     """
-    Step 1: Look up and bound the PCR amplification factor E for a gene.
+    Step 1: Look up and bound the PCR amplification factor E
+    for a given gene.
+
+    Amplification factors can be calculated from the slope of
+    a standard curve:
+
+        E = 10^(-1 / slope)
+
+    This function receives E directly and restricts it to
+    the interval [1.01, 2.50].
 
     Args:
-        eff_map (dict): Mapping of gene name -> amplification factor E (2.0 = 100%).
+        eff_map (dict): Mapping of gene names to amplification
+            factors (E = 2.0 corresponds to 100% efficiency).
         gene (str): Gene name.
 
     Returns:
-        float: Amplification factor E bounded to [1.01, 2.50].
+        float: Amplification factor E.
     """
-    val = float(eff_map.get(gene, 2.0))
-    return max(1.01, min(val, 2.5))
+
+    efficiency = float(eff_map.get(gene, 2.0))
+
+    return max(1.01, min(efficiency, 2.50))
 
 
-def _pfaffl_log2_ratio(c_goi, s_goi, c_refs, s_refs, log2_e_goi, log2_e_refs):
+def _pfaffl_log2_ratio(control_goi,treatment_goi, control_refs,
+    treatment_refs, log2_e_goi, log2_e_refs):
     """
-    Step 2: Compute the Pfaffl (2001) expression ratio in log2 space with
-    multi-reference geometric averaging (Vandesompele et al. 2002).
+    Step 2: Compute the efficiency-corrected relative expression
+    ratio (Pfaffl, 2001) using multiple reference genes
+    (Vandesompele et al., 2002).
 
     Args:
-        c_goi (np.ndarray): Control group Ct values for target gene.
-        s_goi (np.ndarray): Sample group Ct values for target gene.
-        c_refs (np.ndarray): Control group Ct matrix (n_ctrl x k_ref) for reference genes.
-        s_refs (np.ndarray): Sample group Ct matrix (n_samp x k_ref) for reference genes.
-        log2_e_goi (float): log2(E) for target gene.
-        log2_e_refs (np.ndarray): log2(E) vector for reference genes.
+        control_goi (np.ndarray): Control Ct values for the GOI.
+        treatment_goi (np.ndarray): Treatment Ct values for the GOI.
+        control_refs (np.ndarray): Control Ct matrix
+            (n_control x k_ref).
+        treatment_refs (np.ndarray): Treatment Ct matrix
+            (n_treatment x k_ref).
+        log2_e_goi (float): log2 amplification factor of the GOI.
+        log2_e_refs (np.ndarray): log2 amplification factors of
+            the reference genes.
 
     Returns:
-        float: log2 relative expression ratio.
+        float: Normalized log2 fold change (treatment vs. control).
     """
-    log2_num = (c_goi.mean() - s_goi.mean()) * log2_e_goi
-    log2_den = float(np.mean((c_refs.mean(axis=0) - s_refs.mean(axis=0)) * log2_e_refs))
-    return float(log2_num - log2_den)
+
+    # 1. Calculate the mean Ct difference for the GOI
+    # GOI = Gene of Interest (gen de interés)
+    delta_ct_goi = (control_goi.mean() - treatment_goi.mean())
+
+    # 2. Calculate the mean Ct difference for each reference gene (HK)
+    delta_ct_refs = ( control_refs.mean(axis=0) - treatment_refs.mean(axis=0))
+
+    # 3. Correct for gene-specific amplification efficiencies
+    log2_ratio_goi = delta_ct_goi * log2_e_goi
+    log2_ratio_refs = delta_ct_refs * log2_e_refs
+
+    # 4. Geometric mean of reference gene ratios in log2 space
+    log2_normalization_factor = np.mean(log2_ratio_refs)
+
+    # 5. Normalize the gene of interest
+    log2_fold_change = (
+        log2_ratio_goi - log2_normalization_factor
+    )
+
+    return float(log2_fold_change)
 
 
-def _bootstrap_ratio_distribution(c_goi, s_goi, c_refs, s_refs, log2_e_goi, log2_e_refs, n_iter, rng):
+def _bootstrap_ratio_distribution(control_goi,treatment_goi, control_refs,
+                         treatment_refs,log2_e_goi,log2_e_refs, n_iter,rng):
     """
-    Step 3: Pairwise bootstrapping — draw n_iter random (control_j, sample_k)
-    pairs (keeping GOI and REFs paired per replicate) to build the empirical
-    ratio distribution Y and extract 68% CI (SE-equiv), 95% CI, and IQR quantiles.
+    Step 3: Generate an empirical distribution of normalized
+    expression ratios by randomly sampling control-treatment
+    replicate pairs.
+
+    GOI and reference gene measurements from the same biological
+    replicate are kept together during sampling.
 
     Args:
-        c_goi, s_goi (np.ndarray): Target Ct arrays for control and sample groups.
-        c_refs, s_refs (np.ndarray): Reference Ct matrices for control and sample groups.
-        log2_e_goi (float): log2(E) for target gene.
-        log2_e_refs (np.ndarray): log2(E) vector for reference genes.
-        n_iter (int): Number of bootstrap draws.
+        control_goi (np.ndarray): Control Ct values for the GOI.
+        treatment_goi (np.ndarray): Treatment Ct values for the GOI.
+        control_refs (np.ndarray): Control reference gene Ct matrix.
+        treatment_refs (np.ndarray): Treatment reference gene Ct matrix.
+        log2_e_goi (float): log2 amplification factor of the GOI.
+        log2_e_refs (np.ndarray): log2 amplification factors of
+            the reference genes.
+        n_iter (int): Number of random control-treatment pairs.
         rng (np.random.Generator): Random number generator.
 
     Returns:
-        dict: Quantiles of Y (min, ci95_low, ci68_low, q1, median, q3, ci68_high, ci95_high, max).
+        dict: Quantiles of the empirical normalized expression
+            ratio distribution.
     """
-    j_idx = rng.integers(0, len(c_goi), size=n_iter)
-    k_idx = rng.integers(0, len(s_goi), size=n_iter)
 
-    y_log2_num = (c_goi[j_idx] - s_goi[k_idx]) * log2_e_goi
-    y_log2_den = np.mean((c_refs[j_idx] - s_refs[k_idx]) * log2_e_refs, axis=1)
-    y_sorted = np.sort(2.0 ** (y_log2_num - y_log2_den))
+    # 1. Randomly sample control and treatment replicate indices
+    control_idx = rng.integers(
+        0, len(control_goi), size=n_iter
+    )
 
-    last = n_iter - 1
+    treatment_idx = rng.integers(
+        0, len(treatment_goi), size=n_iter
+    )
+
+    # 2. Calculate Ct differences for each randomly sampled pair
+    delta_ct_goi = (
+        control_goi[control_idx]
+        - treatment_goi[treatment_idx]
+    )
+
+    delta_ct_refs = (
+        control_refs[control_idx]
+        - treatment_refs[treatment_idx]
+    )
+
+    # 3. Correct for gene-specific amplification efficiencies
+    log2_ratio_goi = delta_ct_goi * log2_e_goi
+    log2_ratio_refs = delta_ct_refs * log2_e_refs
+
+    # 4. Calculate the normalization factor for each pair
+    log2_normalization_factor = np.mean(
+        log2_ratio_refs, axis=1
+    )
+
+    # 5. Normalize the gene of interest
+    log2_fold_changes = (
+        log2_ratio_goi - log2_normalization_factor
+    )
+
+    # 6. Convert from log2 space to linear fold change
+    fold_changes = 2.0 ** log2_fold_changes
+
+    # 7. Sort the empirical fold change distribution
+    sorted_fold_changes = np.sort(fold_changes)
+
+    # 8. Extract empirical distribution quantiles
+    last_idx = n_iter - 1
+
     return {
-        "min": float(y_sorted[0]),
-        "ci95_low": float(y_sorted[int(0.025 * last)]),
-        "ci68_low": float(y_sorted[int(0.16 * last)]),
-        "q1": float(y_sorted[int(0.25 * last)]),
-        "median": float(y_sorted[n_iter // 2]),
-        "q3": float(y_sorted[int(0.75 * last)]),
-        "ci68_high": float(y_sorted[int(0.84 * last)]),
-        "ci95_high": float(y_sorted[int(0.975 * last)]),
-        "max": float(y_sorted[-1]),
+        "min": float(sorted_fold_changes[0]),
+        "ci95_low": float(
+            sorted_fold_changes[int(0.025 * last_idx)]
+        ),
+        "ci68_low": float(
+            sorted_fold_changes[int(0.16 * last_idx)]
+        ),
+        "q1": float(
+            sorted_fold_changes[int(0.25 * last_idx)]
+        ),
+        "median": float(
+            sorted_fold_changes[n_iter // 2]
+        ),
+        "q3": float(
+            sorted_fold_changes[int(0.75 * last_idx)]
+        ),
+        "ci68_high": float(
+            sorted_fold_changes[int(0.84 * last_idx)]
+        ),
+        "ci95_high": float(
+            sorted_fold_changes[int(0.975 * last_idx)]
+        ),
+        "max": float(sorted_fold_changes[-1]),
     }
 
 
-def _pairwise_randomization_pvalue(c_goi, s_goi, c_refs, s_refs, log2_e_goi, log2_e_refs, obs_log2_ratio, n_iter, rng):
+def _pairwise_randomization_pvalue(control_goi, treatment_goi,control_refs,
+    treatment_refs,log2_e_goi,log2_e_refs,observed_log2_ratio,n_iter,rng):
     """
-    Step 4: Pair-wise fixed reallocation randomization test (Pfaffl et al. 2002) —
-    randomly reallocate intact (GOI, REFs) replicate rows between control and
-    sample groups n_iter times and return the two-sided P(H1).
+    Step 4: Perform a pair-wise fixed reallocation randomization
+    test (Pfaffl et al., 2002).
+
+    Biological replicates are randomly reassigned to control
+    and treatment groups while preserving the original group
+    sizes and keeping GOI and reference gene measurements together.
+
+    Formula:
+
+        p = (1 / n_iter) * sum(
+            abs(randomized_log2_ratio) >= abs(observed_log2_ratio)
+        )
 
     Args:
-        c_goi, s_goi (np.ndarray): Target Ct arrays for control and sample groups.
-        c_refs, s_refs (np.ndarray): Reference Ct matrices for control and sample groups.
-        log2_e_goi (float): log2(E) for target gene.
-        log2_e_refs (np.ndarray): log2(E) vector for reference genes.
-        obs_log2_ratio (float): Observed log2 expression ratio.
+        control_goi (np.ndarray): Control Ct values for the GOI.
+        treatment_goi (np.ndarray): Treatment Ct values for the GOI.
+        control_refs (np.ndarray): Control reference gene Ct matrix.
+        treatment_refs (np.ndarray): Treatment reference gene Ct matrix.
+        log2_e_goi (float): log2 amplification factor of the GOI.
+        log2_e_refs (np.ndarray): log2 amplification factors of
+            the reference genes.
+        observed_log2_ratio (float): Observed normalized log2
+            fold change.
         n_iter (int): Number of random reallocations.
         rng (np.random.Generator): Random number generator.
 
     Returns:
-        float: Two-sided randomization p-value P(H1).
+        float: Two-sided randomization p-value.
     """
-    nc, ns = len(c_goi), len(s_goi)
-    if nc < 2 or ns < 2:
+
+    # 1. Determine the original group sizes
+    n_control = len(control_goi)
+    n_treatment = len(treatment_goi)
+    n_total = n_control + n_treatment
+
+    if n_control < 2 or n_treatment < 2:
         return 1.0
 
-    all_goi = np.concatenate([c_goi, s_goi])
-    all_refs = np.vstack([c_refs, s_refs])
-    n_tot = nc + ns
+    # 2. Pool control and treatment biological replicates
+    all_goi = np.concatenate([
+        control_goi,
+        treatment_goi
+    ])
 
-    rand_keys = rng.random((n_iter, n_tot))
-    perm_idx = np.argpartition(rand_keys, nc, axis=1)
-    c_part = perm_idx[:, :nc]
-    s_part = perm_idx[:, nc:]
+    all_refs = np.vstack([
+        control_refs,
+        treatment_refs
+    ])
 
-    p_goi_diff = all_goi[c_part].mean(axis=1) - all_goi[s_part].mean(axis=1)
-    p_ref_diff = all_refs[c_part].mean(axis=1) - all_refs[s_part].mean(axis=1)
-    p_log2_ratio = p_goi_diff * log2_e_goi - np.mean(p_ref_diff * log2_e_refs, axis=1)
-    return float(np.mean(np.abs(p_log2_ratio) >= abs(obs_log2_ratio) - 1e-12))
+    # 3. Generate random replicate reallocations
+    random_keys = rng.random((n_iter, n_total))
+
+    randomized_indices = np.argpartition(
+        random_keys,
+        n_control,
+        axis=1
+    )
+
+    # 4. Reassign replicates while preserving original group sizes
+    control_idx = randomized_indices[:, :n_control]
+    treatment_idx = randomized_indices[:, n_control:]
+
+    # 5. Calculate mean Ct differences for each randomization
+    delta_ct_goi = (
+        all_goi[control_idx].mean(axis=1)
+        - all_goi[treatment_idx].mean(axis=1)
+    )
+
+    delta_ct_refs = (
+        all_refs[control_idx].mean(axis=1)
+        - all_refs[treatment_idx].mean(axis=1)
+    )
+
+    # 6. Correct for gene-specific amplification efficiencies
+    log2_ratio_goi = delta_ct_goi * log2_e_goi
+    log2_ratio_refs = delta_ct_refs * log2_e_refs
+
+    # 7. Calculate the normalization factor for each randomization
+    log2_normalization_factor = np.mean(
+        log2_ratio_refs, axis=1
+    )
+
+    # 8. Calculate normalized log2 fold changes
+    randomized_log2_ratios = (
+        log2_ratio_goi - log2_normalization_factor
+    )
+
+    # 9. Identify randomizations at least as extreme as observed
+    tolerance = 1e-12
+
+    extreme_randomizations = (
+        np.abs(randomized_log2_ratios)
+        >= abs(observed_log2_ratio) - tolerance
+    )
+
+    # 10. Calculate the two-sided randomization p-value
+    p_value = np.mean(extreme_randomizations)
+
+    return float(p_value)
 
 
-def _check_reference_stability(df, ref_genes, ref_group, group_col):
+def _check_reference_stability(df, ref_genes, ref_group,group_col):
     """
-    Step 5: Flag any reference gene whose Ct shifts significantly (p < 0.05 or
-    |ΔCt| >= 1.0) between control and a treatment group.
+    Step 5: Assess reference gene stability between control
+    and treatment groups.
+
+    A reference gene is flagged when its Ct difference satisfies
+    either of the following conditions, provided the p-value
+    is not NaN:
+
+        p_ref < 0.05
+        abs(delta_ct) >= 1.0
+
+    Formula:
+
+        delta_ct = mean(Ct_treatment) - mean(Ct_control)
+
+    Statistical significance is assessed using a two-sided
+    Welch's t-test.
 
     Args:
-        df (pd.DataFrame): Input dataframe with one row per biological replicate.
+        df (pd.DataFrame): Input DataFrame containing one row
+            per biological replicate.
         ref_genes (list of str): Reference gene column names.
-        ref_group (str): Reference/control group name.
-        group_col (str): Column containing group labels.
+        ref_group (str): Control group name.
+        group_col (str): Column containing experimental group labels.
 
     Returns:
-        list of dict: Warnings for unstable reference genes.
+        list of dict: Warnings for potentially unstable
+            reference genes.
     """
+
+    # Initialize warning container
     warnings = []
-    ctrl_df = df[df[group_col] == ref_group]
-    for rg in ref_genes:
-        c_vals = ctrl_df[rg].dropna().to_numpy(dtype=float)
-        if len(c_vals) < 2:
+
+    # Select the control group
+    control_df = df[df[group_col] == ref_group]
+
+    # Iterate over reference genes
+    for ref_gene in ref_genes:
+
+        # Extract valid control Ct values
+        control_vals = (
+            control_df[ref_gene]
+            .dropna()
+            .to_numpy(dtype=float)
+        )
+
+        # Skip reference genes with insufficient control replicates
+        if len(control_vals) < 2:
             continue
-        for group, grp_df in df.groupby(group_col):
+
+        # Compare each treatment group against the control
+        for group, group_df in df.groupby(group_col):
+
+            # Skip the control group
             if group == ref_group:
                 continue
-            s_vals = grp_df[rg].dropna().to_numpy(dtype=float)
-            if len(s_vals) < 2:
+
+            # Extract valid treatment Ct values
+            treatment_vals = (
+                group_df[ref_gene]
+                .dropna()
+                .to_numpy(dtype=float)
+            )
+
+            # Skip groups with insufficient treatment replicates
+            if len(treatment_vals) < 2:
                 continue
-            delta_ct = float(s_vals.mean() - c_vals.mean())
-            _, p_ref = stats.ttest_ind(s_vals, c_vals, equal_var=False)
-            if not pd.isna(p_ref) and (float(p_ref) < 0.05 or abs(delta_ct) >= 1.0):
+
+            # Calculate mean Ct shift
+            delta_ct = float(
+                treatment_vals.mean() - control_vals.mean()
+            )
+
+            # Perform Welch's t-test
+            _, p_ref = stats.ttest_ind(
+                treatment_vals,
+                control_vals,
+                equal_var=False
+            )
+
+            # Assess reference gene stability
+            if not pd.isna(p_ref) and (
+                float(p_ref) < 0.05
+                or abs(delta_ct) >= 1.0
+            ):
+
                 warnings.append({
-                    "ref_gene": rg,
+                    "ref_gene": ref_gene,
                     "group": str(group),
                     "delta_ct": round(delta_ct, 2),
                     "pvalue": round(float(p_ref), 4),
                 })
+
     return warnings
 
 
-def pfaffl_randomization(df, genes, ref_genes, ref_group, group_col, efficiencies=None, n_iter=10000, seed=42):
+def pfaffl_randomization(df, genes, ref_genes, ref_group,
+    group_col, efficiencies=None, n_iter=10000,seed=42):
     """
-    Orchestrate Steps 1–5 of efficiency-corrected relative quantification
-    (Pfaffl 2001/2002 + Vandesompele 2002 geometric mean + bootstrapping/randomization).
+    Perform efficiency-corrected relative gene expression
+    quantification using:
+
+        1. Gene-specific amplification efficiencies.
+        2. Pfaffl relative expression ratios.
+        3. Multiple reference gene geometric normalization.
+        4. Empirical control-treatment pairwise ratio distributions.
+        5. Pair-wise fixed reallocation randomization tests.
+        6. Reference gene stability and sample size assessment.
 
     Args:
-        df (pd.DataFrame): Dataframe with one row per biological replicate.
-        genes (list of str): Target gene Ct columns.
-        ref_genes (list of str or str): Housekeeping / reference gene Ct column(s).
-        ref_group (str): Reference/control group name.
-        group_col (str): Column containing group labels.
-        efficiencies (dict, optional): Per-gene amplification factor E (default 2.0).
-        n_iter (int): Number of bootstrap/permutation iterations (default 10000).
+        df (pd.DataFrame): DataFrame containing one row per
+            biological replicate.
+        genes (list of str): Gene of interest Ct columns.
+        ref_genes (list of str or str): Reference gene Ct columns.
+        ref_group (str): Control group name.
+        group_col (str): Column containing experimental group labels.
+        efficiencies (dict, optional): Gene-specific amplification
+            factors (default E = 2.0).
+        n_iter (int): Number of bootstrap and randomization
+            iterations (default 10000).
         seed (int): Random seed for reproducibility (default 42).
 
     Returns:
-        tuple: (results_df, boot_distributions, ref_warnings, low_n_warnings).
+        tuple:
+            results_df (pd.DataFrame):
+                Relative expression and statistical results.
+            boot_distributions (dict):
+                Empirical expression ratio distributions.
+            ref_warnings (list):
+                Reference gene stability warnings.
+            low_n_warnings (list):
+                Insufficient sample size warnings.
     """
+
+    # ==========================================================
+    # Prepare input parameters
+    # ==========================================================
+
     if isinstance(ref_genes, str):
         ref_genes = [ref_genes]
+
     eff_map = efficiencies or {}
+
     rng = np.random.default_rng(seed)
+
+    # Restrict the number of random iterations
     n_iter = int(max(1000, min(n_iter, 20000)))
 
-    # Step 1: Resolve efficiencies for all reference genes
-    log2_e_refs = np.log2([_resolve_efficiency(eff_map, rg) for rg in ref_genes])
-    ctrl_df = df[df[group_col] == ref_group]
-
+    # Initialize output containers
     results = []
     boot_distributions = {}
 
-    for gene in genes:
-        log2_e_goi = float(np.log2(_resolve_efficiency(eff_map, gene)))
-        req_cols = [gene] + ref_genes
-        c_sub = ctrl_df[req_cols].dropna()
-        c_goi = c_sub[gene].to_numpy(dtype=float)
-        c_refs = c_sub[ref_genes].to_numpy(dtype=float)
+    # Select the control group
+    control_df = df[df[group_col] == ref_group]
 
-        for group, grp_df in df.groupby(group_col):
-            s_sub = grp_df[req_cols].dropna()
-            s_goi = s_sub[gene].to_numpy(dtype=float)
-            s_refs = s_sub[ref_genes].to_numpy(dtype=float)
-            if len(c_goi) == 0 or len(s_goi) == 0:
+    # ==========================================================
+    # Step 1: Resolve amplification efficiencies
+    # ==========================================================
+
+    # Resolve reference gene amplification efficiencies
+    log2_e_refs = np.log2([
+        _resolve_efficiency(eff_map, ref_gene)
+        for ref_gene in ref_genes
+    ])
+
+    # Iterate over genes of interest
+    for gene in genes:
+
+        # Resolve GOI amplification efficiency
+        log2_e_goi = float(
+            np.log2(_resolve_efficiency(eff_map, gene))
+        )
+
+        # Select GOI and reference gene columns
+        required_columns = [gene] + ref_genes
+
+        # Remove incomplete control replicates
+        control_subset = (
+            control_df[required_columns].dropna()
+        )
+
+        # Extract control GOI Ct values
+        control_goi = (
+            control_subset[gene]
+            .to_numpy(dtype=float)
+        )
+
+        # Extract control reference gene Ct values
+        control_refs = (
+            control_subset[ref_genes]
+            .to_numpy(dtype=float)
+        )
+
+        # Compare each experimental group against the control
+        for group, group_df in df.groupby(group_col):
+
+            # Remove incomplete treatment replicates
+            treatment_subset = (
+                group_df[required_columns].dropna()
+            )
+
+            # Extract treatment GOI Ct values
+            treatment_goi = (
+                treatment_subset[gene]
+                .to_numpy(dtype=float)
+            )
+
+            # Extract treatment reference gene Ct values
+            treatment_refs = (
+                treatment_subset[ref_genes]
+                .to_numpy(dtype=float)
+            )
+
+            # Determine the number of valid biological replicates
+            n_control = len(control_goi)
+            n_treatment = len(treatment_goi)
+
+            # Skip comparisons without valid replicates
+            if n_control == 0 or n_treatment == 0:
                 continue
+
+            # ==================================================
+            # Set the control group as the expression calibrator
+            # ==================================================
 
             if group == ref_group:
+
                 results.append({
-                    "gene": gene, "group": group, "mean_expr": 1.0, "median_expr": 1.0,
-                    "se_expr": 0.0, "ci68_low": 1.0, "ci68_high": 1.0,
-                    "lower": 1.0, "upper": 1.0, "pvalue": 1.0,
-                    "stars": "ns", "direction": "ref", "n": int(len(s_goi)),
+                    "gene": gene,
+                    "group": group,
+                    "mean_expr": 1.0,
+                    "median_expr": 1.0,
+                    "se_expr": 0.0,
+                    "ci68_low": 1.0,
+                    "ci68_high": 1.0,
+                    "lower": 1.0,
+                    "upper": 1.0,
+                    "pvalue": 1.0,
+                    "stars": "ns",
+                    "direction": "ref",
+                    "n": int(n_control),
                 })
+
                 boot_distributions[(gene, group)] = {
-                    "min": 1.0, "q1": 1.0, "median": 1.0, "q3": 1.0, "max": 1.0,
+                    "min": 1.0,
+                    "q1": 1.0,
+                    "median": 1.0,
+                    "q3": 1.0,
+                    "max": 1.0,
                 }
+
                 continue
 
-            # Step 2: Point estimate
-            obs_log2 = _pfaffl_log2_ratio(c_goi, s_goi, c_refs, s_refs, log2_e_goi, log2_e_refs)
-            expr = float(2.0 ** obs_log2)
+            # ==================================================
+            # Step 2: Calculate the observed Pfaffl ratio
+            # ==================================================
 
-            # Step 3: Empirical confidence intervals & boxplot quantiles
-            dist = _bootstrap_ratio_distribution(
-                c_goi, s_goi, c_refs, s_refs, log2_e_goi, log2_e_refs, n_iter, rng
+            observed_log2_ratio = _pfaffl_log2_ratio(
+                control_goi,
+                treatment_goi,
+                control_refs,
+                treatment_refs,
+                log2_e_goi,
+                log2_e_refs
             )
-            boot_distributions[(gene, group)] = dist
 
-            # Step 4: Randomization hypothesis test P(H1)
+            # Convert log2 fold change to linear expression ratio
+            expression_ratio = float(
+                2.0 ** observed_log2_ratio
+            )
+
+            # ==================================================
+            # Step 3: Generate empirical expression distribution
+            # ==================================================
+
+            distribution = _bootstrap_ratio_distribution(
+                control_goi,
+                treatment_goi,
+                control_refs,
+                treatment_refs,
+                log2_e_goi,
+                log2_e_refs,
+                n_iter,
+                rng
+            )
+
+            # Store empirical distribution
+            boot_distributions[(gene, group)] = distribution
+
+            # ==================================================
+            # Step 4: Perform randomization hypothesis test
+            # ==================================================
+
             pvalue = _pairwise_randomization_pvalue(
-                c_goi, s_goi, c_refs, s_refs, log2_e_goi, log2_e_refs, obs_log2, n_iter, rng
+                control_goi,
+                treatment_goi,
+                control_refs,
+                treatment_refs,
+                log2_e_goi,
+                log2_e_refs,
+                observed_log2_ratio,
+                n_iter,
+                rng
             )
 
+            # ==================================================
+            # Extract expression distribution statistics
+            # ==================================================
+
+            median_expression = distribution["median"]
+
+            # Central 68% empirical interval
+            ci68_low = distribution["ci68_low"]
+            ci68_high = distribution["ci68_high"]
+
+            # Central 95% empirical interval
+            ci95_low = distribution["ci95_low"]
+            ci95_high = distribution["ci95_high"]
+
+            # Calculate half-width of the central 68% interval
+            interval_half_width = (
+                ci68_high - ci68_low
+            ) / 2.0
+
+            # Determine statistical significance
+            significance = _stars(pvalue)
+
+            # Determine expression direction
+            direction = _direction_label(
+                expression_ratio,
+                pvalue
+            )
+
+            # Store results for the current gene and treatment
             results.append({
                 "gene": gene,
                 "group": group,
-                "mean_expr": expr,
-                "median_expr": dist["median"],
-                "se_expr": float((dist["ci68_high"] - dist["ci68_low"]) / 2.0),
-                "ci68_low": dist["ci68_low"],
-                "ci68_high": dist["ci68_high"],
-                "lower": dist["ci95_low"],
-                "upper": dist["ci95_high"],
+                "mean_expr": expression_ratio,
+                "median_expr": median_expression,
+                "se_expr": float(interval_half_width),
+                "ci68_low": ci68_low,
+                "ci68_high": ci68_high,
+                "lower": ci95_low,
+                "upper": ci95_high,
                 "pvalue": pvalue,
-                "stars": _stars(pvalue),
-                "direction": _direction_label(expr, pvalue),
-                "n": int(len(s_goi)),
+                "stars": significance,
+                "direction": direction,
+                "n": int(n_treatment),
             })
 
-    # Step 5: Check stability of each reference gene & minimum permutation sample size
-    ref_warnings = _check_reference_stability(df, ref_genes, ref_group, group_col)
+    # ==========================================================
+    # Step 5: Assess reference gene stability
+    # ==========================================================
+
+    ref_warnings = _check_reference_stability(
+        df,
+        ref_genes,
+        ref_group,
+        group_col
+    )
+
+    # ==========================================================
+    # Sample size assessment
+    # ==========================================================
+
     low_n_warnings = []
-    nc_ctrl = int(len(ctrl_df))
-    for group, grp_df in df.groupby(group_col):
+
+    n_control = int(len(control_df))
+
+    # Check each treatment group
+    for group, group_df in df.groupby(group_col):
+
+        # Skip the control group
         if group == ref_group:
             continue
-        ns_grp = int(len(grp_df))
-        n_comb = math.comb(nc_ctrl + ns_grp, nc_ctrl) if (nc_ctrl > 0 and ns_grp > 0) else 0
-        p_min = (2.0 / n_comb) if n_comb > 0 else 1.0
-        if p_min >= 0.05:
+
+        # Determine treatment group size
+        n_treatment = int(len(group_df))
+
+        # Calculate the number of possible group reallocations
+        if n_control > 0 and n_treatment > 0:
+
+            n_combinations = math.comb(
+                n_control + n_treatment,
+                n_control
+            )
+
+        else:
+            n_combinations = 0
+
+        # Estimate the minimum achievable p-value
+        min_pvalue = (
+            2.0 / n_combinations
+            if n_combinations > 0
+            else 1.0
+        )
+
+        # Warn when group sizes may prevent statistical significance
+        if min_pvalue >= 0.05:
+
             low_n_warnings.append({
                 "group": str(group),
-                "n_ctrl": nc_ctrl,
-                "n_sample": ns_grp,
-                "n_comb": int(n_comb),
-                "p_min": round(p_min, 4),
+                "n_control": n_control,
+                "n_treatment": n_treatment,
+                "n_comb": int(n_combinations),
+                "p_min": round(min_pvalue, 4),
             })
 
-    return pd.DataFrame(results), boot_distributions, ref_warnings, low_n_warnings
+    # ==========================================================
+    # Return results
+    # ==========================================================
+
+    results_df = pd.DataFrame(results)
+
+    return (
+        results_df,
+        boot_distributions,
+        ref_warnings,
+        low_n_warnings
+    )

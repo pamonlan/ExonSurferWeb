@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST, require_GET
 from .ddct import delta_delta_ct
 from .pfaffl import pfaffl_randomization
 from .plots import build_pfaffl_boxplot_figure, build_plotly_figure
-from .utils import average_technical_replicates
+from .utils import average_technical_replicates, build_example_workbook
 
 
 @ensure_csrf_cookie
@@ -21,47 +21,10 @@ def index(request):
 
 @require_GET
 def download_example(request):
-    """Download a ready-to-run example Excel file with 5 biological replicates/group (2 tech reps each), 2 reference genes + 3 targets."""
-    rows = [
-        # Group, BioRep, GAPDH (ref1), ACTB (ref2), IL6 (up), TNF (up), CD206 (down)
-        ("Control",        1, 18.42, 19.12, 28.10, 26.55, 23.10),
-        ("Control",        1, 18.51, 19.20, 28.25, 26.40, 23.22),
-        ("Control",        2, 18.60, 19.28, 28.45, 26.80, 23.35),
-        ("Control",        2, 18.55, 19.22, 28.32, 26.72, 23.28),
-        ("Control",        3, 18.38, 19.08, 28.05, 26.48, 23.02),
-        ("Control",        3, 18.44, 19.15, 28.18, 26.52, 23.15),
-        ("Control",        4, 18.49, 19.18, 28.28, 26.62, 23.18),
-        ("Control",        4, 18.53, 19.21, 28.34, 26.58, 23.24),
-        ("Control",        5, 18.45, 19.14, 28.15, 26.50, 23.12),
-        ("Control",        5, 18.48, 19.19, 28.22, 26.56, 23.16),
-        ("Treatment_Low",  1, 18.50, 19.18, 26.15, 25.40, 24.20),
-        ("Treatment_Low",  1, 18.46, 19.14, 26.08, 25.52, 24.12),
-        ("Treatment_Low",  2, 18.58, 19.25, 26.35, 25.65, 24.45),
-        ("Treatment_Low",  2, 18.62, 19.30, 26.42, 25.58, 24.38),
-        ("Treatment_Low",  3, 18.40, 19.10, 26.02, 25.32, 24.08),
-        ("Treatment_Low",  3, 18.45, 19.16, 26.12, 25.44, 24.18),
-        ("Treatment_Low",  4, 18.52, 19.20, 26.22, 25.48, 24.28),
-        ("Treatment_Low",  4, 18.48, 19.17, 26.18, 25.42, 24.22),
-        ("Treatment_Low",  5, 18.44, 19.13, 26.10, 25.36, 24.15),
-        ("Treatment_Low",  5, 18.49, 19.19, 26.20, 25.46, 24.25),
-        ("Treatment_High", 1, 18.48, 19.16, 24.10, 23.85, 25.30),
-        ("Treatment_High", 1, 18.52, 19.21, 24.22, 23.92, 25.22),
-        ("Treatment_High", 2, 18.61, 19.29, 24.38, 24.10, 25.55),
-        ("Treatment_High", 2, 18.56, 19.24, 24.28, 24.02, 25.48),
-        ("Treatment_High", 3, 18.41, 19.11, 23.98, 23.78, 25.18),
-        ("Treatment_High", 3, 18.47, 19.17, 24.08, 23.88, 25.28),
-        ("Treatment_High", 4, 18.50, 19.19, 24.15, 23.94, 25.36),
-        ("Treatment_High", 4, 18.54, 19.22, 24.24, 23.98, 25.40),
-        ("Treatment_High", 5, 18.45, 19.15, 24.05, 23.82, 25.24),
-        ("Treatment_High", 5, 18.49, 19.18, 24.12, 23.90, 25.32),
-    ]
-    df = pd.DataFrame(rows, columns=["Group", "BioRep", "GAPDH", "ACTB", "IL6", "TNF", "CD206"])
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name="Ct_Values")
-    buf.seek(0)
+    """Download a styled, multi-sheet showcase Excel workbook (4 groups x 6 BioReps x 2 tech reps, 3 refs + 4 targets, plus pre-averaged and efficiency sheets)."""
+    content = build_example_workbook()
     response = HttpResponse(
-        buf.getvalue(),
+        content,
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
     response["Content-Disposition"] = 'attachment; filename="exonsurfer_qpcr_example.xlsx"'
