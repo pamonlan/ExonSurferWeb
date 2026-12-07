@@ -21,7 +21,7 @@ from gene_file.models import GeneFile
 from primer_queue.models import PrimerJob
 from .forms import SpeciesGeneForm, PrimerBlastForm, SessionUpdateForm
 from .management.form_control import add_css_classes_to_form_fields
-from .management.transcript_info import get_exon_transcript_information, get_specie
+from .management.transcript_info import get_exon_transcript_information, get_specie, get_primer_exon_positions
 from .management.visualization import (plot_primerpair_aligment, plot_cdna, plot_off_target, 
                                         plot_transcripts_alone, plot_transcripts_marked)
 from .models import Session, PrimerConfig, Result
@@ -346,7 +346,12 @@ class ExonSurferView(CreateView):
                 #Round to two decimals
                 top_primers = top_primers.round(2)
                 top_primers.loc[:,"num"] = [x.replace("Pair","") for x in top_primers.pair_num.tolist()]
-                context["top_primers"] = top_primers.to_dict(orient="records")
+                top_records = top_primers.to_dict(orient="records")
+                for rec in top_records:
+                    exon_info = get_primer_exon_positions(session.species, rec)
+                    rec["exon_summary"] = exon_info["summary"]
+                    rec["exon_positions"] = exon_info["per_transcript"]
+                context["top_primers"] = top_records
                 # Select columns to show in the table
                 #Write pretty names for the columns
                 pretty_cols = [pretty_names[col] for col in lCol]
@@ -412,7 +417,12 @@ class ResultTableView(CreateView):
                 #Round to two decimals
                 top_primers = top_primers.round(2)
                 top_primers.loc[:,"num"] = [x.replace("Pair","") for x in top_primers.pair_num.tolist()]
-                context["top_primers"] = top_primers.to_dict(orient="records")
+                top_records = top_primers.to_dict(orient="records")
+                for rec in top_records:
+                    exon_info = get_primer_exon_positions(session.species, rec)
+                    rec["exon_summary"] = exon_info["summary"]
+                    rec["exon_positions"] = exon_info["per_transcript"]
+                context["top_primers"] = top_records
                 # Select columns to show in the table
                 #Write pretty names for the columns
                 pretty_cols = [pretty_names[col] for col in lCol]
@@ -479,8 +489,12 @@ class PrimerPairView(CreateView):
                 context["primer_pair"] = primer_pair
                 #List exons and colors
                 lExons = primer_pair["junction"].split("_")
-                dExons = dict(zip(lExons, lColors))
+                exon_info = get_primer_exon_positions(session.species, primer_pair)
+                exon_labels = exon_info["exon_labels"]
+                dExons = {exon_labels.get(ex, ex): col for ex, col in zip(lExons, lColors)}
                 context["dExons"] = dExons
+                context["exon_positions"] = exon_info["per_transcript"]
+                context["exon_summary"] = exon_info["summary"]
                 #List transcript that detect the primer pair
                 
                 try:

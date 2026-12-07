@@ -71,7 +71,7 @@
             </tr>
             <tr>
               <td align="left"><b>Junction Information</b></td>
-              <td align="left">{{pair.junction}}</td>
+              <td align="left" colspan="4">{{pair.junction}}</td>
             </tr>
             <tr>
               <td align="left"><b>Pair Score</b></td>
@@ -109,6 +109,22 @@
               <td align="center"> {{pair.reverse_tm |floatformat:0}} </td>
               <td align="center">{{pair.reverse_gc |floatformat:0}} </td>
             </tr>
+            {% if pair.exon_positions %}
+            <tr>
+              <td align="left" style="padding-top: 10px;"><b>Transcript</b></td>
+              <td align="center" style="padding-top: 10px;"><b>Forward Exon</b></td>
+              <td align="center" style="padding-top: 10px;"><b>Reverse Exon</b></td>
+              <td align="center" colspan="2" style="padding-top: 10px;"><b>Total Exons</b></td>
+            </tr>
+            {% for row in pair.exon_positions %}
+            <tr>
+              <td align="left">{{row.transcript_name}} <font size="2" color="#6c757d">({{row.transcript_id}})</font></td>
+              <td align="center">{{row.forward_label}}</td>
+              <td align="center">{{row.reverse_label}}</td>
+              <td align="center" colspan="2">{{row.total_exons}}</td>
+            </tr>
+            {% endfor %}
+            {% endif %}
             <!--Check if there difference length amplicons-->
             {% if pair.amp_noteq_len == 1 or pair.amp_noteq_len == "true" %}
             <tr class="table-danger"></trclass>

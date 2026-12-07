@@ -2,6 +2,22 @@
 
 All notable changes to ExonSurferWeb are documented in this file.
 
+## [2.0.0-rc5] - 2026-12-07
+
+### Added
+- **3rd junction design mode (`flank_junction`)**: added *"Primers flanking exon junctions only"* (`d_option = 2`) alongside *"Primers spanning exon junctions"* (`d_option = 1`) and *"Primers spanning or flanking exon junctions"* (`d_option = "ALL"`) in `primerblast/models.py`, `base_forms.html`, and `primer_config_forms.html`, automatically dimming/locking overlap fields when flanking-only is selected.
+- **Per-transcript exon numbers**: added `get_primer_exon_positions()` in `primerblast/management/transcript_info.py` and integrated clean borderless `Transcript / Forward Exon / Reverse Exon / Total Exons` rows (matching the Forward/Reverse Primer table layout) into both `results_view.html` and `primer_pair_view.html`, plus annotated exon labels in the cDNA legend.
+- **Overlap hover tooltips**: added pure-CSS hover tooltips explaining Primer3's `Minimum 3' overlap with junction` and `Minimum 5' overlap with junction` parameters directly on the parameter labels in `base_forms.html`.
+
+### Changed
+- **MIQE terminology**: updated home-page reference-gene selector (`index.html`) from *"housekeeping genes"* to *"candidate reference genes (MIQE, Top 50)"* with clarified MIQE stability guidance.
+
+## [2.0.0-rc4] - 2026-11-30
+
+### Added
+- **100% designable Top-50 reference genes (700/700)** and precomputed session bundle (`precomputed_hk_sessions.tar.gz`) auto-loaded idempotently on startup, plus `run_all_hk` management command and pinned `ExonSurfer` `6052dbc` (~2x BLAST speedup).
+- Auto-healing for Ensembl Plants `.gtf.db` missing name columns (*Zea mays*, *Glycine max*, *Solanum lycopersicum*) and missing *Danio rerio* chr 25, plus `News` v2.0 entry and trailing-slash/404 fixes for precomputed sessions.
+
 ## [2.0.0-rc3] - 2026-11-30
 
 ### Added

@@ -101,17 +101,17 @@
         <div class="form-check" style="margin-bottom: 0.5rem;">
           <input class="form-check-input" type="checkbox" id="hkOnlyToggle">
           <label class="form-check-label" for="hkOnlyToggle">
-            Show recommended housekeeping genes (Top 50 &mdash; <span class="badge badge-warning">Beta</span>)
+            Browse candidate reference genes (MIQE, Top 50 &mdash; <span class="badge badge-warning">Beta</span>)
           </label>
         </div>
 
         <div id="hkInfoBox" class="alert alert-warning py-2 px-3 small" style="display: none; margin-bottom: 0.75rem;">
           <div style="margin-bottom: 4px;">
-            <span class="badge badge-warning">Beta</span> <strong>Housekeeping gene suggestions are in beta.</strong> Please review the evidence tier and primary citations before selecting normalization controls.
+            <span class="badge badge-warning">Beta</span> <strong>Candidate reference genes (formerly &ldquo;housekeeping genes&rdquo;):</strong> filters the gene dropdown above so you can design primers for qPCR normalization controls (independent of your target gene). Please review the evidence tier and primary citations below.
           </div>
           <div id="hkSelectedMeta" style="display: none; margin-bottom: 4px;"></div>
           <div>
-            <strong>MIQE note:</strong> Ranked starting candidates for qPCR normalization. Always validate expression stability (e.g., geNorm, NormFinder, BestKeeper) in your own experimental conditions and normalize with &ge;2 reference genes.
+            <strong>MIQE note:</strong> Reference gene stability is <strong>cell-type, tissue, and treatment dependent</strong>. Use this ranked list as a starting panel, validate stability (e.g., geNorm, NormFinder, BestKeeper) in your own experimental conditions, and normalize with &ge;2 reference genes.
           </div>
         </div>
 
@@ -231,11 +231,11 @@
     const $dropdown = $('#' + speciesKey + '-genes-dropdown');
     if (isHk) {
       if (!data.length) {
-        $dropdown.html('<option selected="selected">No housekeeping genes available</option>').trigger("chosen:updated");
+        $dropdown.html('<option selected="selected">No candidate reference genes available</option>').trigger("chosen:updated");
         return;
       }
       const opts = new Array(data.length + 1);
-      opts[0] = '<option value="" selected="selected">Select a recommended housekeeping gene (Top 50)</option>';
+      opts[0] = '<option value="" selected="selected">Select a candidate reference gene (Top 50)</option>';
       for (let i = 0; i < data.length; i++) {
         const id = escapeHtml(data[i][0]);
         const sym = escapeHtml(data[i][1]);

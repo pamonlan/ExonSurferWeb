@@ -10,6 +10,66 @@
 {% endblock css %}
 
 {% block body %}
+    <style>
+      .es-hover-help {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: help;
+        border-bottom: 1px dotted #6c757d;
+        white-space: nowrap;
+      }
+      .es-hover-help .es-help-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background-color: #17a2b8;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+        flex-shrink: 0;
+      }
+      .es-hover-help .es-tooltip-box {
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 8px);
+        width: 340px;
+        max-width: 75vw;
+        padding: 8px 10px;
+        background-color: #212529;
+        color: #fff;
+        font-size: 12px;
+        line-height: 1.4;
+        font-weight: 400;
+        border-radius: 6px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+        z-index: 1050;
+        white-space: normal;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.15s ease;
+      }
+      .es-hover-help .es-tooltip-box::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        left: 18px;
+        border-width: 6px;
+        border-style: solid;
+        border-color: #212529 transparent transparent transparent;
+      }
+      .es-hover-help:hover .es-tooltip-box,
+      .es-hover-help:focus .es-tooltip-box {
+        opacity: 1;
+        visibility: visible;
+      }
+    </style>
 
     <div class="container">
       <div class="row" style="padding-top: 4%;">
@@ -115,23 +175,43 @@
                     <tr>
                       <td style="padding: 10px;">Primer junction design:</td>
                       <td colspan="3" style="padding: 10px;">
-                        <div class="form-check form-check-inline">
-                          <input class="form-check-input" type="radio" name="primer_junction_design" id="primer_junction_design" value="spann_junction" checked>
-                          <label class="form-check-label" for="primer_junction_design">Primers spanning exon junctions</label>
+                        <div class="form-check">
+                          <input class="form-check-input" type="radio" name="primer_junction_design" id="junction_spanning" value="spann_junction" checked>
+                          <label class="form-check-label" for="junction_spanning">Primers spanning exon junctions</label>
                         </div>
-                        <div class="form-check form-check-inline">
-                          <input class="form-check-input" type="radio" name="primer_junction_design" id="primer_junction_design" value="spanning_flank_junction" >
-                          <label class="form-check-label" for="primer_junction_design">Primers spanning or flanking exon junctions</label>
+                        <div class="form-check">
+                          <input class="form-check-input" type="radio" name="primer_junction_design" id="junction_flanking" value="flank_junction">
+                          <label class="form-check-label" for="junction_flanking">Primers flanking exon junctions only</label>
+                        </div>
+                        <div class="form-check">
+                          <input class="form-check-input" type="radio" name="primer_junction_design" id="junction_both" value="spanning_flank_junction">
+                          <label class="form-check-label" for="junction_both">Primers spanning or flanking exon junctions</label>
                         </div>
                       </td>
                     </tr>
                     <!-- Overlap Junctions-->
-                    <tr>
-                      <td style="padding: 10px;">Minimum 3' overlap with junction</td>
+                    <tr class="junction-overlap-row">
+                      <td style="padding: 10px;">
+                        <span class="es-hover-help" tabindex="0">
+                          Minimum 3' overlap with junction
+                          <span class="es-help-icon" aria-hidden="true">?</span>
+                          <span class="es-tooltip-box" role="tooltip">
+                            <strong>Primer3 (PRIMER_MIN_3_PRIME_OVERLAP_OF_JUNCTION):</strong> minimum number of bases at the primer's 3' end that must lie past the exon–exon junction (downstream exon for forward, upstream exon for reverse). Prevents 3' mispriming on gDNA. Applies to junction-spanning primers only; Primer3 sets a minimum, not a maximum.
+                          </span>
+                        </span>
+                      </td>
                       <td style="padding: 10px;">{{ form.primer_min_3_overlap}}</td>
                     </tr>
-                    <tr>
-                      <td style="padding: 10px;">Minimum 5' overlap with junction</td>
+                    <tr class="junction-overlap-row">
+                      <td style="padding: 10px;">
+                        <span class="es-hover-help" tabindex="0">
+                          Minimum 5' overlap with junction
+                          <span class="es-help-icon" aria-hidden="true">?</span>
+                          <span class="es-tooltip-box" role="tooltip">
+                            <strong>Primer3 (PRIMER_MIN_5_PRIME_OVERLAP_OF_JUNCTION):</strong> minimum number of bases at the primer's 5' end that must lie before the exon–exon junction. Together with the 3' overlap, keeps the junction away from the extreme ends of the primer. Applies to junction-spanning primers only.
+                          </span>
+                        </span>
+                      </td>
                       <td style="padding: 10px;">{{ form.primer_min_5_overlap}}</td>
                     </tr>
                     <!-- New parameters-->

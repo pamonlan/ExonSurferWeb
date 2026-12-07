@@ -170,18 +170,17 @@ class PrimerConfig(models.Model):
     
     def get_primer_junction_design(self):
         """
-        Method to get the junction design
-        Returns
-        -------
-        str
-            Junction design
+        Map the form's junction design choice to ExonSurfer's d_option value.
+
+        Returns:
+            int or str: 1 (spanning only), 2 (flanking only), or "ALL" (spanning or flanking).
         """
-        print("primer_junction_design", self.primer_junction_design,flush=True)
+        print("primer_junction_design", self.primer_junction_design, flush=True)
         if self.primer_junction_design == "spann_junction":
-            iDesign = 1
-        else:
-            iDesign = 2
-        return iDesign
+            return 1
+        if self.primer_junction_design == "flank_junction":
+            return 2
+        return "ALL"
     
     #Primer Pairs Number
     primer_pairs_number = models.IntegerField(default=1000)

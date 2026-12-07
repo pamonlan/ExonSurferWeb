@@ -173,5 +173,16 @@ transcriptCheckboxes.forEach(checkbox => {
   });
 
   $(".alert").alert('close')
+
+  // Dim overlap fields when flanking-only is selected
+  $(function() {
+    function toggleOverlapFields() {
+      var isFlankOnly = $('input[name="primer_junction_design"]:checked').val() === 'flank_junction';
+      $('.junction-overlap-row').css('opacity', isFlankOnly ? '0.45' : '1');
+      $('.junction-overlap-row input').prop('readonly', isFlankOnly);
+    }
+    $('input[name="primer_junction_design"]').on('change', toggleOverlapFields);
+    toggleOverlapFields();
+  });
 </script>
 {% endblock js %}
