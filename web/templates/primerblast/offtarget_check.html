@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+    <link href="{% static 'index/css/forms.css' %}" rel="stylesheet">
+{% endblock css %}
+
+{% block body %}
+<div class="container">
+  <div class="row" style="padding-top: 4%;">
+    <div class="col-lg-8 mx-auto">
+      <h2><b>{{ title }}</b> <span class="badge badge-warning" style="font-size: 0.45em; vertical-align: middle;">Beta</span></h2>
+      <p class="text-muted">
+        Paste an existing forward and reverse primer pair to run ExonSurfer's two-stage BLAST specificity check
+        (transcriptome cDNA + whole genomic DNA) across any supported species. Results open in a new tab.
+      </p>
+
+      {% if messages %}
+      <div>
+        <ul>
+        {% for message in messages %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+          <strong>{{ message|safe }}</strong>
+          <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <form method="post" id="offtarget-form" target="_blank">
+        {% csrf_token %}
+
+        <!-- Primer Pair & Target -->
+        <div class="field-group">
+          <div class="field-group-header">
+            <span class="field-group-name">Primer Pair &amp; Target</span>
+          </div>
+          <div class="field-group-content">
+            <table class="center" style="width: 100%; padding: 10px; text-align: left;">
+              <tbody>
+                <tr>
+                  <td style="padding: 10px; width: 38%;">Species</td>
+                  <td style="padding: 10px;">
+                    <select name="species" id="id_species" class="form-control">
+                      {% for key, cfg in species_config.items %}
+                      <option value="{{ key }}" {% if form_data.species == key %}selected{% endif %}>
+                        {{ cfg.display_name }} ({{ cfg.assembly }})
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 10px;">
+                    Target gene <span class="text-muted small">(optional)</span>
+                  </td>
+                  <td style="padding: 10px;">
+                    <input type="text" name="gene" id="id_gene" class="form-control"
+                           placeholder="e.g. A1BG, GAPDH, ENSG00000121410"
+                           value="{{ form_data.gene }}">
+                    <small class="form-text text-muted">Separates on-target detected transcripts from off-target genes.</small>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 10px;">Forward Primer (5' &rarr; 3')</td>
+                  <td style="padding: 10px;">
+                    <input type="text" name="forward" id="id_forward" class="form-control"
+                           style="font-family: Courier, monospace;" required
+                           placeholder="e.g. CGTCTCATCGCTCAGAATCAG"
+                           value="{{ form_data.forward }}">
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 10px;">Reverse Primer (5' &rarr; 3')</td>
+                  <td style="padding: 10px;">
+                    <input type="text" name="reverse" id="id_reverse" class="form-control"
+                           style="font-family: Courier, monospace;" required
+                           placeholder="e.g. TCTTCTTTCACCTGAACGCG"
+                           value="{{ form_data.reverse }}">
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- BLAST Parameters (collapsible, matching base_forms.html) -->
+        <div class="field-group">
+          <div class="field-group-header">
+            <span class="field-group-name">BLAST Parameters</span>
+          </div>
+          <div class="field-group-content" style="display: none;">
+            <table class="center" style="padding: 10px; text-align: left;">
+              <thead>
+                <tr>
+                  <th>Parameter</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding: 10px;">Maximum E-value</td>
+                  <td style="padding: 10px;">
+                    <input type="number" step="any" min="0.0001" name="e_value" id="id_e_value" class="form-control" value="{{ form_data.e_value }}">
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 10px;">Minimum percentage of identity (%)</td>
+                  <td style="padding: 10px;">
+                    <input type="number" step="1" min="50" max="100" name="i_cutoff" id="id_i_cutoff" class="form-control" value="{{ form_data.i_cutoff }}">
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 10px;">Maximum off-target size (bases)</td>
+                  <td style="padding: 10px;">
+                    <input type="number" step="10" min="50" name="max_sep" id="id_max_sep" class="form-control" value="{{ form_data.max_sep }}">
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <button id="submit-button" type="submit" class="btn btn-primary btn-block" style="background-color: #355C8E; border-color: #355C8E; width: 100%;">
+          Check Off-Targets
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock body %}
+
+{% block js %}
+<script>
+  document.querySelectorAll('.field-group-header').forEach(function(header) {
+    header.addEventListener('click', function() {
+      var content = this.nextElementSibling;
+      content.style.display = (content.style.display === 'none') ? 'block' : 'none';
+    });
+  });
+</script>
+{% endblock js %}

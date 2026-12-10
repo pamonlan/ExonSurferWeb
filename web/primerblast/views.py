@@ -956,3 +956,196 @@ class ErrorDesignView(CreateView):
             raise Http404('Session not found...!')
         return render(request, template_name=self.template_name, context=context)
 
+
+class OffTargetCheckView(View):
+    """
+    Synchronous standalone BLAST off-target & specificity checker for a
+    user-supplied primer pair (forward + reverse).
+    """
+    template_name = 'primerblast/offtarget_check.html'
+    results_template_name = 'primerblast/offtarget_check_results.html'
+
+    def _base_context(self, form_data=None):
+        defaults = {
+            "species": "homo_sapiens",
+            "forward": "",
+            "reverse": "",
+            "gene": "",
+            "e_value": "0.8",
+            "i_cutoff": "70",
+            "max_sep": "1000",
+        }
+        if form_data:
+            defaults.update(form_data)
+        return {
+            "title": "Primer Specificity & Off-Target Check",
+            "species_config": SPECIES,
+            "form_data": defaults,
+        }
+
+    def get(self, request):
+        return render(request, self.template_name, self._base_context())
+
+    def post(self, request):
+        import re
+        import tempfile
+        from ExonSurfer.exonsurfer_offtarget import CheckOffTargets
+
+        species = request.POST.get("species", "homo_sapiens").strip()
+        forward = re.sub(r"\s+", "", request.POST.get("forward", "")).upper()
+        reverse = re.sub(r"\s+", "", request.POST.get("reverse", "")).upper()
+        gene = request.POST.get("gene", "").strip()
+        e_value_raw = request.POST.get("e_value", "0.8").strip()
+        i_cutoff_raw = request.POST.get("i_cutoff", "70").strip()
+        max_sep_raw = request.POST.get("max_sep", "1000").strip()
+
+        context = self._base_context({
+            "species": species,
+            "forward": forward,
+            "reverse": reverse,
+            "gene": gene,
+            "e_value": e_value_raw,
+            "i_cutoff": i_cutoff_raw,
+            "max_sep": max_sep_raw,
+        })
+
+        # Input validation
+        if species not in SPECIES:
+            messages.warning(request, "Invalid species selected.")
+            return render(request, self.template_name, context)
+
+        dna_re = re.compile(r"^[ACGTN]+$")
+        if not forward or not reverse:
+            messages.warning(request, "Please enter both a Forward and a Reverse primer sequence.")
+            return render(request, self.template_name, context)
+        if not dna_re.match(forward) or not dna_re.match(reverse):
+            messages.warning(request, "Primer sequences must contain only A, C, G, T, or N characters.")
+            return render(request, self.template_name, context)
+        if not (10 <= len(forward) <= 60) or not (10 <= len(reverse) <= 60):
+            messages.warning(request, "Primer length must be between 10 and 60 bases.")
+            return render(request, self.template_name, context)
+
+        try:
+            e_value = float(e_value_raw)
+            i_cutoff = float(i_cutoff_raw)
+            max_sep = int(max_sep_raw)
+            if e_value <= 0 or not (50 <= i_cutoff <= 100) or max_sep < 50:
+                raise ValueError("Out of range")
+        except ValueError:
+            messages.warning(
+                request,
+                "Invalid BLAST parameters (E-value > 0, Identity 50–100%, Max separation >= 50 bp).",
+            )
+            return render(request, self.template_name, context)
+
+        try:
+            release_num = get_release(species)
+            with tempfile.TemporaryDirectory() as tmpdir:
+                blast_df, gblast_df, final_df, logresult = CheckOffTargets(
+                    forward=forward,
+                    reverse=reverse,
+                    gene=gene or None,
+                    transcripts="ALL",
+                    species=species,
+                    release=release_num,
+                    path_out=tmpdir,
+                    save_files=False,
+                    e_value=e_value,
+                    i_cutoff=i_cutoff,
+                    max_sep=max_sep,
+                )
+
+            if logresult or final_df is None or final_df.empty:
+                messages.warning(request, f"Off-target check failed: {logresult or 'no results returned'}")
+                return render(request, self.template_name, context)
+
+            row = final_df.iloc[0]
+            split_semi = lambda s: [x.strip() for x in str(s or "").split(";") if x.strip()]
+
+            def _fmt_df(df_in, cols, limit=200):
+                if df_in is None or df_in.empty:
+                    return [], 0
+                keep = [c for c in cols if c in df_in.columns]
+                sub = df_in[keep].head(limit).copy()
+                if "query id" in sub.columns:
+                    sub["query id"] = sub["query id"].replace(
+                        {"Pair0_5": "Forward", "Pair0_3": "Reverse"}
+                    )
+                if "evalue" in sub.columns:
+                    sub["evalue"] = sub["evalue"].apply(lambda v: f"{float(v):.2g}")
+                if "identity" in sub.columns:
+                    sub["identity"] = sub["identity"].apply(lambda v: round(float(v), 1))
+                rename_map = {
+                    "query id": "query",
+                    "subject id": "subject",
+                    "alignment length": "length",
+                    "q. start": "q_start",
+                    "q. end": "q_end",
+                    "s. start": "s_start",
+                    "s. end": "s_end",
+                }
+                sub = sub.rename(columns=rename_map)
+                return sub.to_dict(orient="records"), len(df_in)
+
+            cdna_cols = [
+                "query id", "subject id", "gene", "identity",
+                "alignment length", "q. start", "q. end",
+                "s. start", "s. end", "evalue", "strand",
+            ]
+            genomic_cols = [
+                "query id", "subject id", "identity",
+                "alignment length", "q. start", "q. end",
+                "s. start", "s. end", "evalue", "strand",
+            ]
+            cdna_hits, cdna_total = _fmt_df(blast_df, cdna_cols)
+            genomic_hits, genomic_total = _fmt_df(gblast_df, genomic_cols)
+
+            # Generate Potential Non-Specific Amplification View HTML (same as PrimerPairOffTargetView)
+            plot_df = final_df.copy().fillna("")
+            if "other_transcripts" in plot_df.columns:
+                plot_df["other_transcripts"] = plot_df["other_transcripts"].apply(
+                    lambda x: "" if x is False else x
+                )
+            ot_blocks = plot_off_target("Pair0", plot_df, species, "ALL", release=release_num)
+            if isinstance(ot_blocks, list):
+                offtarget_html = "".join(str(b) for b in ot_blocks)
+            else:
+                offtarget_html = str(ot_blocks or "")
+
+            context.update({
+                "has_results": True,
+                "offtarget_html": offtarget_html,
+                "species_display": SPECIES[species]["display_name"],
+                "species_assembly": SPECIES[species]["assembly"],
+                "summary": {
+                    "forward": row["forward"],
+                    "reverse": row["reverse"],
+                    "forward_len": len(row["forward"]),
+                    "reverse_len": len(row["reverse"]),
+                    "forward_tm": row["forward_tm"],
+                    "reverse_tm": row["reverse_tm"],
+                    "forward_gc": row["forward_gc"],
+                    "reverse_gc": row["reverse_gc"],
+                    "dimers": row["dimers"],
+                    "off_targets": int(row["off_targets"]),
+                    "genomic_filt": int(row["genomic_filt"]),
+                    "indiv_als": int(row["indiv_als"]),
+                    "pcod_genes": int(row["pcod_genes"]),
+                    "diff_lens_amps": row.get("diff_lens_amps", []),
+                },
+                "detected_list": split_semi(row.get("detected", "")),
+                "not_detected_list": split_semi(row.get("not_detected", "")),
+                "other_genes_list": split_semi(row.get("other_genes", "")),
+                "genomic_amps_list": split_semi(row.get("genomic_amp", "")),
+                "cdna_hits": cdna_hits,
+                "cdna_total": cdna_total,
+                "genomic_hits": genomic_hits,
+                "genomic_total": genomic_total,
+            })
+            return render(request, self.results_template_name, context)
+        except Exception as error:
+            print("[!] Error in OffTargetCheckView:", error)
+            messages.warning(request, f"Error running off-target check: {error}")
+
+        return render(request, self.template_name, context)
+

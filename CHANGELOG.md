@@ -2,6 +2,15 @@
 
 All notable changes to ExonSurferWeb are documented in this file.
 
+## [2.0.0-rc6] - 2026-12-10
+
+### Added
+- **Standalone Primer Specificity & Off-Target Check (`/design/offtarget_check/`, Beta)**: synchronous two-stage BLAST specificity check (cDNA transcriptome + whole genomic DNA) for any user-supplied forward/reverse primer pair across all 14 supported species (`OffTargetCheckView`, `offtarget_check.html`, `offtarget_check_results.html`). Opens full-width results in a new tab with the **Potential Non-Specific Amplification View** mismatch cards (`plot_off_target`), primer summary (`Tm`, `%GC`, max 3' dimer, detected/off-target transcripts, genomic amplicons), and individual Forward/Reverse cDNA & genomic BLAST hit tables.
+- Added homepage card (*"Already have primers?"*) in `index.html` and navbar shortcuts (`Off-Target Check`, `qPCR Analysis`) in `base.html`.
+
+### Changed
+- Pinned `CrisRu95/ExonSurfer` to commit `fec4da5` in `web/Dockerfile.prod` (includes `flank_junction` `d_option = 2` support and `exonsurfer_offtarget.py` / `exon_surfer.py offtarget -f -r`).
+
 ## [2.0.0-rc5] - 2026-12-07
 
 ### Added

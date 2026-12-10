@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+    <link href="{% static 'index/css/cdna.css' %}" rel="stylesheet">
+{% endblock css %}
+
+{% block body %}
+<div class="container" style="padding-top: 3%;">
+  <div class="w-100" style="padding-top: 5%;"></div>
+  <div class="d-flex justify-content-between align-items-center flex-wrap">
+    <h2>Primer Specificity &amp; Off-Target Results <span class="badge badge-warning" style="font-size: 0.45em; vertical-align: middle;">Beta</span></h2>
+    <a href="{% url 'offtarget_check' %}" class="btn btn-outline-primary btn-sm" style="border-color: #355C8E; color: #355C8E;">
+      &larr; Check Another Primer Pair
+    </a>
+  </div>
+  <hr class="my-4">
+
+  {% if form_data.gene %}
+    {% if summary.off_targets == 0 %}
+      <div class="alert alert-success py-2"><strong>No off-target amplicons detected</strong> in transcriptome or genomic DNA.</div>
+    {% else %}
+      <div class="alert alert-warning py-2"><strong>Potential off-target amplification detected</strong> — inspect transcript and genomic hits below.</div>
+    {% endif %}
+  {% else %}
+    {% if genomic_amps_list %}
+      <div class="alert alert-warning py-2"><strong>Genomic DNA amplification predicted</strong> ({{ genomic_amps_list|length }} locus/loci).</div>
+    {% else %}
+      <div class="alert alert-info py-2"><strong>No genomic DNA amplicons predicted</strong> (within {{ form_data.max_sep }} bp). Review amplified cDNA transcripts below.</div>
+    {% endif %}
+  {% endif %}
+
+  <div class="row">
+    <div class="col-xl">
+      <table cellspacing="10" cellpadding="2" border="0">
+        <tbody>
+          <tr>
+            <td colspan="5" bgcolor="#CCCCCC"><b>Custom Primer Pair</b></td>
+          </tr>
+          <tr>
+            <td align="left"><b>Species</b></td>
+            <td colspan="4"><i>{{ species_display }}</i> ({{ species_assembly }})</td>
+          </tr>
+          {% if form_data.gene %}
+          <tr>
+            <td align="left"><b>Target Gene</b></td>
+            <td colspan="4">{{ form_data.gene }}</td>
+          </tr>
+          {% endif %}
+          <tr>
+            <td align="left"><b>BLAST Cutoffs</b></td>
+            <td colspan="4">E-value &le; {{ form_data.e_value }} &middot; Identity &ge; {{ form_data.i_cutoff }}% &middot; Max amplicon &le; {{ form_data.max_sep }} bp</td>
+          </tr>
+          <tr>
+            <td align="left"><b>Max 3' Dimer</b></td>
+            <td colspan="4">{{ summary.dimers }}</td>
+          </tr>
+          {% if form_data.gene %}
+          <tr>
+            <td align="left" valign="top"><b>Detected Transcripts ({{ detected_list|length }})</b></td>
+            <td colspan="4">
+              {% if detected_list %}
+                <span class="text-success">{{ detected_list|join:", " }}</span>
+                {% if summary.diff_lens_amps %}<span class="text-muted small">(amplicon sizes: {{ summary.diff_lens_amps }})</span>{% endif %}
+              {% else %}
+                <span class="text-danger">None</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% if not_detected_list %}
+          <tr>
+            <td align="left" valign="top"><b>Not Detected ({{ not_detected_list|length }})</b></td>
+            <td colspan="4"><span class="text-muted">{{ not_detected_list|join:", " }}</span></td>
+          </tr>
+          {% endif %}
+          <tr>
+            <td align="left" valign="top"><b>Off-Target Genes ({{ other_genes_list|length }})</b></td>
+            <td colspan="4">
+              {% if other_genes_list %}
+                <span class="text-danger">{{ other_genes_list|join:", " }}</span>
+              {% else %}
+                <span class="text-success">None</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td align="left" valign="top"><b>Amplified Transcripts ({{ other_genes_list|length }})</b></td>
+            <td colspan="4">
+              {% if other_genes_list %}
+                {{ other_genes_list|join:", " }}
+              {% else %}
+                <span class="text-muted">None within {{ form_data.max_sep }} bp</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endif %}
+          <tr>
+            <td align="left" valign="top"><b>Genomic Amplicons ({{ genomic_amps_list|length }})</b></td>
+            <td colspan="4">
+              {% if genomic_amps_list %}
+                <span class="text-danger">{{ genomic_amps_list|join:", " }}</span>
+              {% else %}
+                <span class="text-success">None</span>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td align="left" style="padding-top: 10px;"></td>
+            <td align="center" style="padding-top: 10px;"><b>Sequence </b><font size="2">(5' -&gt; 3')</font></td>
+            <td align="center" style="padding-top: 10px;"><b>Length</b></td>
+            <td align="center" style="padding-top: 10px;"><b>Tm (&deg;C)</b></td>
+            <td align="center" style="padding-top: 10px;"><b>GC (%)</b></td>
+          </tr>
+          <tr>
+            <td align="left">Forward Primer</td>
+            <td align="left"><font face="Courier">{{ summary.forward }}</font></td>
+            <td align="center">{{ summary.forward_len }}</td>
+            <td align="center">{{ summary.forward_tm }}</td>
+            <td align="center">{{ summary.forward_gc }}</td>
+          </tr>
+          <tr>
+            <td align="left">Reverse Primer</td>
+            <td align="left"><font face="Courier">{{ summary.reverse }}</font></td>
+            <td align="center">{{ summary.reverse_len }}</td>
+            <td align="center">{{ summary.reverse_tm }}</td>
+            <td align="center">{{ summary.reverse_gc }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Potential Non-Specific Amplification View (full-width, matching primer_pair_offtarget_view.html) -->
+<div class="container" style="padding-top: 3%;">
+  <h2>Potential Non-Specific Amplification View</h2>
+  <hr class="my-4">
+  <div class="row">
+    <div class="col-xl">
+      {% if offtarget_html %}
+        <div id="off-container">{{ offtarget_html|safe }}</div>
+      {% else %}
+        <p class="text-muted">No non-specific cDNA or genomic amplicon alignments detected.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Individual Forward / Reverse Transcriptome (cDNA) BLAST Hits -->
+<div class="container" style="padding-top: 3%;">
+  <h2>Transcriptome (cDNA) BLAST Hits <span class="badge badge-secondary" style="font-size: 0.5em; vertical-align: middle;">{{ cdna_total }}</span></h2>
+  {% if cdna_total > 200 %}<p class="text-muted small mb-2">Showing top 200 of {{ cdna_total }} alignments.</p>{% endif %}
+  <hr class="my-3">
+  <div class="row">
+    <div class="col-xl">
+      {% if cdna_hits %}
+      <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+        <table class="table table-sm table-striped table-hover">
+          <thead style="background-color: #355C8E; color: #fff;">
+            <tr>
+              <th>Primer</th>
+              <th>Transcript ID</th>
+              <th>Gene</th>
+              <th class="text-center">Identity (%)</th>
+              <th class="text-center">Alignment Len</th>
+              <th class="text-center">Query Range</th>
+              <th class="text-center">Subject Range</th>
+              <th class="text-center">E-value</th>
+              <th class="text-center">Strand</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for hit in cdna_hits %}
+            <tr>
+              <td>{{ hit.query }}</td>
+              <td>{{ hit.subject }}</td>
+              <td>{{ hit.gene }}</td>
+              <td class="text-center">{{ hit.identity }}</td>
+              <td class="text-center">{{ hit.length }}</td>
+              <td class="text-center">{{ hit.q_start }}&ndash;{{ hit.q_end }}</td>
+              <td class="text-center">{{ hit.s_start }}&ndash;{{ hit.s_end }}</td>
+              <td class="text-center">{{ hit.evalue }}</td>
+              <td class="text-center">{{ hit.strand }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted">No transcriptome BLAST alignments met the cutoffs.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Individual Forward / Reverse Genomic DNA BLAST Hits -->
+<div class="container" style="padding-top: 3%; padding-bottom: 3%;">
+  <h2>Genomic DNA BLAST Hits <span class="badge badge-secondary" style="font-size: 0.5em; vertical-align: middle;">{{ genomic_total }}</span></h2>
+  {% if genomic_total > 200 %}<p class="text-muted small mb-2">Showing top 200 of {{ genomic_total }} alignments.</p>{% endif %}
+  <hr class="my-3">
+  <div class="row">
+    <div class="col-xl">
+      {% if genomic_hits %}
+      <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+        <table class="table table-sm table-striped table-hover">
+          <thead style="background-color: #355C8E; color: #fff;">
+            <tr>
+              <th>Primer</th>
+              <th>Chromosome / Scaffold</th>
+              <th class="text-center">Identity (%)</th>
+              <th class="text-center">Alignment Len</th>
+              <th class="text-center">Query Range</th>
+              <th class="text-center">Subject Range</th>
+              <th class="text-center">E-value</th>
+              <th class="text-center">Strand</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for hit in genomic_hits %}
+            <tr>
+              <td>{{ hit.query }}</td>
+              <td>{{ hit.subject }}</td>
+              <td class="text-center">{{ hit.identity }}</td>
+              <td class="text-center">{{ hit.length }}</td>
+              <td class="text-center">{{ hit.q_start }}&ndash;{{ hit.q_end }}</td>
+              <td class="text-center">{{ hit.s_start }}&ndash;{{ hit.s_end }}</td>
+              <td class="text-center">{{ hit.evalue }}</td>
+              <td class="text-center">{{ hit.strand }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted">No genomic BLAST alignments met the cutoffs.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock body %}

@@ -31,7 +31,7 @@ RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
 # Clone and build ExonSurfer (pinned commit for reproducible builds and cache invalidation)
 RUN git clone https://github.com/CrisRu95/ExonSurfer.git && \
     cd ExonSurfer && \
-    git checkout 6052dbc && \
+    git checkout fec4da5 && \
     python setup.py bdist_wheel && \
     cp dist/*.whl /wheels/ && \
     cd .. && rm -rf ExonSurfer

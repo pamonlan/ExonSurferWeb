@@ -31,4 +31,5 @@ urlpatterns = [
     path("sessions_list/<slug:search>", views.SessionListView.as_view(), name="session_list"),
     path('session/<int:pk>/update/', views.SessionUpdateView.as_view(), name='session_update'),
     path('results_table/<slug:session_slug>/', views.ResultTableView.as_view(), name='results_table'),
+    path('offtarget_check/', views.OffTargetCheckView.as_view(), name='offtarget_check'),
 ]

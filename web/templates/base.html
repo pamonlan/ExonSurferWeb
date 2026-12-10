@@ -51,6 +51,12 @@
           <li class="nav-item active">
             <a class="nav-link" href="{% url 'index' %}">Home <span class="sr-only">(current)</span></a>
           </li>
+          <li class="nav-item active">
+            <a class="nav-link" href="{% url 'offtarget_check' %}">Off-Target Check</a>
+          </li>
+          <li class="nav-item active">
+            <a class="nav-link" href="{% url 'qpcr_analysis:qpcr_analysis' %}">qPCR Analysis</a>
+          </li>
           <!-- if session_slug botton to back to session -->
           {% if session_slug %}
           <li class="nav-item active">
